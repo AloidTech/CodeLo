@@ -73,8 +73,69 @@
             type="text"
           />
         </div>
+        <p id="login-error" class="login-error" style="display: none"></p>
 
-        <button onclick="SetName()">Set Name</button>
+        <button id="set-name-btn" onclick="SetName()">Set Name</button>
+      </div>
+
+      <div class="overlay-div" id="switch-request">
+        <p id="switch-request-msg"></p>
+        <p id="switch-request-status" class="switch-status" style="display: none"></p>
+        <div class="field switch-actions">
+          <button id="switch-send-btn" onclick="SendSwitchRequest()">
+            Request Host Approval
+          </button>
+          <button id="switch-continue-btn" onclick="ContinueAsBoundName()">
+            Continue as Current Name
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-div" id="submit-modal">
+        <div class="field">
+          <label for="submission-name-input">Submission Name:</label>
+          <input
+            placeholder="e.g. Task 1 or Final"
+            id="submission-name-input"
+            type="text"
+          />
+        </div>
+        <p id="submit-limit-hint" class="submit-hint" style="display: none"></p>
+        <div class="field switch-actions">
+          <button id="confirm-submit-btn" onclick="ConfirmSubmitProject()">
+            Submit
+          </button>
+          <button class="close-btn" onclick="CloseOverlay('submit-modal')">
+            Cancel
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-div" id="retry-request">
+        <p id="retry-request-msg"></p>
+        <p id="retry-modal-status" class="switch-status" style="display: none"></p>
+        <div class="field switch-actions">
+          <button id="retry-send-btn" onclick="SendRetryRequest('modal')">
+            Request Retry
+          </button>
+          <button id="retry-cancel-btn" onclick="CancelRetryModal()">
+            Cancel
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-div" id="limit-reached">
+        <p id="limit-reached-title"></p>
+        <p class="limit-seb-hint">
+          You may now leave the exam using the <strong>power button</strong> in
+          Safe Exam Browser.
+        </p>
+        <p id="limit-retry-status" class="switch-status" style="display: none"></p>
+        <div class="field switch-actions">
+          <button id="limit-retry-btn" onclick="SendRetryRequest('lockout')">
+            Request Retry (Delete Last Submission)
+          </button>
+        </div>
       </div>
 
       <div class="overlay-div" id="prompt">
@@ -88,7 +149,18 @@
       </div>
     </div>
     <div id="refrence" class="window">
-      <img src="../assets/refrenceImg.png" alt="" />
+      <div id="refrence-stage">
+        <img id="refrence-img" src="../assets/refrenceImg.png" alt="Reference" />
+      </div>
+      <div id="refrence-controls" style="display: none">
+        <button type="button" id="refrence-prev" onclick="PrevRefrence()">
+          <i class="ti ti-chevron-left"></i>
+        </button>
+        <span id="refrence-counter">1 / 1</span>
+        <button type="button" id="refrence-next" onclick="NextRefrence()">
+          <i class="ti ti-chevron-right"></i>
+        </button>
+      </div>
     </div>
     <nav>
       <div class="nav-panel left">
@@ -111,7 +183,19 @@
         >
           <i class="ti ti-trash"></i>
         </button>
-        <button id="file-upload-btn" onclick="UploadProject(true)">
+        <button
+          id="retry-btn"
+          onclick="OpenRetryModal()"
+          title="Request Retry (Delete Last Submission)"
+          style="display: none"
+        >
+          <i class="ti ti-rotate-2"></i>
+        </button>
+        <button
+          id="file-upload-btn"
+          onclick="OpenSubmitModal()"
+          title="Submit Work"
+        >
           <i class="ti ti-upload"></i>
         </button>
         <button
@@ -159,6 +243,7 @@
     <script src="./src/javascript/layout.js"></script>
     <script src="./src/javascript/run.js"></script>
     <script src="./src/javascript/alert.js"></script>
+    <script src="./src/javascript/colorTools.js"></script>
     <script src="./src/javascript/editor.js"></script>
     <script src="./src/javascript/session.js"></script>
     <script src="./src/javascript/theme.js"></script>

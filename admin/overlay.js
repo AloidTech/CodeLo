@@ -11,7 +11,17 @@ closeBtns.forEach((btn) => {
 function EnableOverlay(enable, overlayDiv) {
   const displayStyle = enable ? "flex" : "none";
   overlay.style.display = displayStyle;
-  if (overlayDiv) overlayDiv.style.display = displayStyle;
+  if (enable) {
+    document.querySelectorAll("#overlay .overlay-div").forEach((div) => {
+      div.style.display = div === overlayDiv ? "flex" : "none";
+    });
+  } else if (overlayDiv) {
+    overlayDiv.style.display = "none";
+  } else {
+    document.querySelectorAll("#overlay .overlay-div").forEach((div) => {
+      div.style.display = "none";
+    });
+  }
 }
 
 function OpenOverlayDiv(id) {

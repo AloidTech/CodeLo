@@ -3,14 +3,14 @@ const questionText = document.getElementById("prompt-question");
 const acceptBtnPrompt = document.getElementById("accept-btn-prompt");
 const denyBtnPrompt = document.getElementById("close-btn-prompt");
 
-function Prompt(question, acceptFunc) {
+function Prompt(question, acceptFunc, confirmLabel = "Confirm") {
   OpenOverlayDiv("prompt");
-  console.log("Opening prompt");
   prompt.style.display = "flex";
   questionText.textContent = question;
-  acceptBtnPrompt.addEventListener("click", () => {
+  acceptBtnPrompt.textContent = confirmLabel;
+  acceptBtnPrompt.onclick = () => {
     acceptFunc();
     CloseOverlay("prompt");
     EnableOverlay(false);
-  });
+  };
 }

@@ -1,5 +1,19 @@
 let submissionsFolder = null;
 
+function SetSubmissionsFolder(folder) {
+  submissionsFolder = folder || null;
+  const display = document.getElementById("folder-display");
+  if (display) {
+    display.textContent = submissionsFolder || "No Folder Selected";
+  }
+  if (submissionsFolder) {
+    localStorage.setItem("submissions-folder", submissionsFolder);
+  } else {
+    localStorage.removeItem("submissions-folder");
+  }
+  window.dispatchEvent(new CustomEvent("codelo-folder-changed"));
+}
+
 if (!!localStorage.getItem("submissions-folder")) {
   submissionsFolder = localStorage.getItem("submissions-folder");
   document.getElementById("folder-display").textContent = submissionsFolder;
@@ -10,9 +24,7 @@ async function ChooseFolder() {
   const folder = await window.api.chooseFolder();
   console.timeEnd("choose-folder-total");
   if (folder) {
-    submissionsFolder = folder;
-    document.getElementById("folder-display").textContent = folder;
-    localStorage.setItem("submissions-folder", folder);
+    SetSubmissionsFolder(folder);
   }
 }
 
@@ -32,7 +44,13 @@ function SetFileInputs() {
     input.addEventListener("change", () => {
       const id = input.id.replace("-input", "");
       const btn = document.getElementById(id + "-btn");
-      btn.textContent = input.files[0]?.name ?? "Select a file";
+      if (input.files.length > 1) {
+        btn.textContent = `${input.files.length} files selected`;
+      } else {
+        btn.textContent =
+          input.files[0]?.name ??
+          (input.multiple ? "Select files" : "Select a file");
+      }
     });
   });
 }

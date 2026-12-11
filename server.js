@@ -5,9 +5,26 @@ const fs = require("fs");
 const multer = require("multer");
 const asset = multer({
   storage: multer.diskStorage({
-    destination: "assets/",
+    destination: (req, file, cb) => {
+      fs.mkdirSync("assets", { recursive: true });
+      cb(null, "assets/");
+    },
     filename: (req, file, cb) => {
       cb(null, req.body.name + path.extname(file.originalname));
+    },
+  }),
+});
+
+const referenceUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      fs.mkdirSync("assets", { recursive: true });
+      cb(null, "assets/");
+    },
+    filename: (req, file, cb) => {
+      const idx = req._refUploadIndex || 0;
+      req._refUploadIndex = idx + 1;
+      cb(null, `refrenceImg_${idx}${path.extname(file.originalname)}`);
     },
   }),
 });
@@ -15,8 +32,290 @@ const asset = multer({
 let settings = null;
 let sessionActive = false;
 let sessionId = null;
+let browserExamKey = null;
+let enforceBrowserExamKey = false;
+let allowedNameMap = new Map();
+let deviceBindings = new Map();
+let switchRequests = new Map();
+let retryRequests = new Map();
 
 const crypto = require("crypto");
+
+const SEB_PROTECTED_PATHS = new Set([
+  "/editor.html",
+  "/session",
+  "/settings",
+  "/submit",
+  "/templates",
+  "/auth/login",
+  "/auth/switch-request",
+  "/auth/retry-request",
+  "/submissions/status",
+]);
+
+function normalizeName(name) {
+  return String(name || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function getClientIp(req) {
+  let raw = req.socket?.remoteAddress || req.ip || "";
+  if (raw.startsWith("::ffff:")) {
+    raw = raw.slice(7);
+  }
+  if (raw === "::1") {
+    raw = "127.0.0.1";
+  }
+  return raw || "unknown";
+}
+
+function parseDeviceInfo(req) {
+  const ua = String(req.get("user-agent") || "");
+  const chPlatform = String(req.get("sec-ch-ua-platform") || "").replace(
+    /"/g,
+    "",
+  );
+  const chMobile = String(req.get("sec-ch-ua-mobile") || "");
+  const lowerUa = ua.toLowerCase();
+  const lowerPlatform = chPlatform.toLowerCase();
+
+  let deviceType = "PC";
+  let osName = "Unknown OS";
+
+  if (
+    /ipad|tablet|playbook|silk/i.test(ua) ||
+    (/android/i.test(ua) && !/mobile/i.test(ua))
+  ) {
+    deviceType = "Tablet";
+    osName = /ipad/i.test(ua) ? "iPadOS" : "Android";
+  } else if (
+    chMobile === "?1" ||
+    /iphone|ipod|android.*mobile|windows phone|blackberry|mobile/i.test(ua)
+  ) {
+    deviceType = "Phone";
+    osName = /iphone|ipod/i.test(ua)
+      ? "iOS"
+      : /android/i.test(ua)
+        ? "Android"
+        : "Mobile";
+  } else if (
+    lowerPlatform.includes("mac") ||
+    /macintosh|mac os x/i.test(ua)
+  ) {
+    deviceType = "Mac";
+    osName = "macOS";
+  } else if (lowerPlatform.includes("win") || /windows/i.test(ua)) {
+    deviceType = "PC";
+    osName = "Windows";
+  } else if (lowerPlatform.includes("linux") || /linux|cros/i.test(ua)) {
+    deviceType = "PC";
+    osName = /cros/i.test(ua) ? "ChromeOS" : "Linux";
+  }
+
+  let browser = "Browser";
+  if (/seb/i.test(lowerUa) || req.get("X-SafeExamBrowser-RequestHash")) {
+    browser = "SEB";
+  } else if (/edg\//i.test(ua)) {
+    browser = "Edge";
+  } else if (/chrome\//i.test(ua) && !/edg\//i.test(ua)) {
+    browser = "Chrome";
+  } else if (/firefox\//i.test(ua)) {
+    browser = "Firefox";
+  } else if (/safari\//i.test(ua) && !/chrome\//i.test(ua)) {
+    browser = "Safari";
+  }
+
+  return { deviceType, os: osName, browser, userAgent: ua };
+}
+
+function parseCookies(req) {
+  const header = req.get("cookie") || "";
+  const out = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = decodeURIComponent(part.slice(idx + 1).trim());
+    if (key) out[key] = val;
+  }
+  return out;
+}
+
+function formatShortId(token) {
+  return (
+    "DEV-" +
+    String(token || "")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .slice(0, 6)
+      .toUpperCase()
+  );
+}
+
+function getOrCreateDeviceToken(req, res) {
+  const cookies = parseCookies(req);
+  let token =
+    req.body?.deviceToken ||
+    req.get("x-codelo-device-token") ||
+    cookies.codelo_device_token ||
+    "";
+  token = String(token).trim();
+
+  if (!token || token.length < 8) {
+    token = crypto.randomUUID();
+  }
+
+  if (res && cookies.codelo_device_token !== token) {
+    res.setHeader(
+      "Set-Cookie",
+      `codelo_device_token=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax`,
+    );
+  }
+
+  return { deviceToken: token, shortId: formatShortId(token) };
+}
+
+function isNameAllowed(rawName) {
+  const trimmed = String(rawName || "").trim().replace(/\s+/g, " ");
+  if (!trimmed) return { allowed: false, canonicalName: "" };
+  if (!settings || !settings.restrictToRegistry) {
+    return { allowed: true, canonicalName: trimmed };
+  }
+  const key = normalizeName(trimmed);
+  if (allowedNameMap.has(key)) {
+    return { allowed: true, canonicalName: allowedNameMap.get(key) };
+  }
+  return { allowed: false, canonicalName: trimmed };
+}
+
+function getMetadataFilePath() {
+  if (!settings || !settings.submissionsFolder || !settings.sessionName) {
+    return null;
+  }
+  return path.join(
+    settings.submissionsFolder,
+    settings.sessionName,
+    "metadata.json",
+  );
+}
+
+function readSubmissionMetadata() {
+  const metaPath = getMetadataFilePath();
+  if (!metaPath || !fs.existsSync(metaPath)) {
+    return [];
+  }
+  try {
+    const raw = fs.readFileSync(metaPath, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSubmissionMetadata(list) {
+  const metaPath = getMetadataFilePath();
+  if (!metaPath) return;
+  fs.mkdirSync(path.dirname(metaPath), { recursive: true });
+  fs.writeFileSync(metaPath, JSON.stringify(list, null, 2));
+}
+
+function appendSubmissionMetadata(entry) {
+  const metaPath = getMetadataFilePath();
+  if (!metaPath) return;
+  const list = readSubmissionMetadata();
+  list.push(entry);
+  writeSubmissionMetadata(list);
+}
+
+function getSafeStudentName(name) {
+  return String(name || "")
+    .replace(/[^a-zA-Z0-9-_ ]/g, "")
+    .trim();
+}
+
+function getSafeSubmissionLabel(label) {
+  return String(label || "")
+    .trim()
+    .replace(/[^a-zA-Z0-9-_ ]/g, "")
+    .replace(/\s+/g, "_")
+    .slice(0, 48);
+}
+
+function getStudentSubmissionFiles(personName) {
+  if (!settings || !settings.submissionsFolder || !settings.sessionName) {
+    return [];
+  }
+  const safeName = getSafeStudentName(personName);
+  if (!safeName) return [];
+  const personDir = path.join(
+    settings.submissionsFolder,
+    settings.sessionName,
+    safeName,
+  );
+  if (!fs.existsSync(personDir)) {
+    return [];
+  }
+
+  const metaEntries = readSubmissionMetadata();
+  const labelByFile = new Map();
+  for (const m of metaEntries) {
+    if (m.safeName === safeName && m.file && m.submissionName) {
+      labelByFile.set(m.file, m.submissionName);
+    }
+  }
+
+  const files = fs
+    .readdirSync(personDir)
+    .filter((f) => f.endsWith(".html"))
+    .map((file) => {
+      const fullPath = path.join(personDir, file);
+      const stat = fs.statSync(fullPath);
+      return {
+        file,
+        fullPath,
+        mtimeMs: stat.mtimeMs,
+        label: labelByFile.get(file) || file.replace(/\.html$/i, ""),
+      };
+    });
+
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return files;
+}
+
+function verifySebKey(req, res, next) {
+  if (!enforceBrowserExamKey || !browserExamKey) {
+    return next();
+  }
+  const isProtected =
+    SEB_PROTECTED_PATHS.has(req.path) ||
+    req.path.startsWith("/auth/switch-status/") ||
+    req.path.startsWith("/auth/retry-status/");
+  if (!isProtected) {
+    return next();
+  }
+
+  const receivedHash = req.get("X-SafeExamBrowser-RequestHash");
+  const fullUrl = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+  const expectedHash = crypto
+    .createHash("sha256")
+    .update(fullUrl + browserExamKey)
+    .digest("hex");
+
+  if (!receivedHash || receivedHash.toLowerCase() !== expectedHash.toLowerCase()) {
+    if (req.path === "/editor.html") {
+      return res
+        .status(403)
+        .send("Access denied: Safe Exam Browser with the session .seb file is required.");
+    }
+    return res
+      .status(403)
+      .json({ error: "Safe Exam Browser with the session .seb file is required." });
+  }
+
+  return next();
+}
 
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
@@ -35,11 +334,25 @@ function getLocalIP() {
 function startServer(port = 3000) {
   const app = express();
 
+  app.use(verifySebKey);
   app.use(express.static(path.join(__dirname, "public")));
   app.use(express.json());
 
   app.get("/settings", (req, res) => {
-    res.json(settings);
+    if (!settings) {
+      return res.json(null);
+    }
+    const { allowedNames, ...publicSettings } = settings;
+    res.json({
+      ...publicSettings,
+      restrictToRegistry: Boolean(settings.restrictToRegistry),
+      lockOneNamePerBrowser: Boolean(settings.lockOneNamePerBrowser),
+      limitSubmissions: Boolean(settings.limitSubmissions),
+      maxSubmissions: settings.limitSubmissions
+        ? Math.max(1, Number(settings.maxSubmissions) || 1)
+        : 0,
+      registryCount: Array.isArray(allowedNames) ? allowedNames.length : 0,
+    });
   });
 
   app.get("/session", (req, res) => {
@@ -51,6 +364,316 @@ function startServer(port = 3000) {
       id: sessionId,
       msLeft: msLeft,
       active: sessionActive,
+      restrictToRegistry: Boolean(settings?.restrictToRegistry),
+      lockOneNamePerBrowser: Boolean(settings?.lockOneNamePerBrowser),
+      limitSubmissions: Boolean(settings?.limitSubmissions),
+      maxSubmissions: settings?.limitSubmissions
+        ? Math.max(1, Number(settings.maxSubmissions) || 1)
+        : 0,
+    });
+  });
+
+  app.get("/submissions/status", (req, res) => {
+    if (!sessionActive || !settings) {
+      return res.json({
+        ok: true,
+        count: 0,
+        limitSubmissions: false,
+        maxSubmissions: 0,
+        limitReached: false,
+        lastSubmission: null,
+        pendingRetryId: null,
+      });
+    }
+
+    const rawName = String(req.query?.name || "").trim();
+    const safeName = getSafeStudentName(rawName);
+    const files = safeName ? getStudentSubmissionFiles(rawName) : [];
+    const limitSubmissions = Boolean(settings.limitSubmissions);
+    const maxSubmissions = limitSubmissions
+      ? Math.max(1, Number(settings.maxSubmissions) || 1)
+      : 0;
+    const limitReached = limitSubmissions && files.length >= maxSubmissions;
+
+    let pendingRetryId = null;
+    if (safeName) {
+      for (const reqItem of retryRequests.values()) {
+        if (reqItem.safeName === safeName && reqItem.status === "pending") {
+          pendingRetryId = reqItem.id;
+          break;
+        }
+      }
+    }
+
+    const latest = files[0] || null;
+    return res.json({
+      ok: true,
+      count: files.length,
+      limitSubmissions,
+      maxSubmissions,
+      limitReached,
+      lastSubmission: latest
+        ? { file: latest.file, label: latest.label, mtimeMs: latest.mtimeMs }
+        : null,
+      pendingRetryId,
+    });
+  });
+
+  app.post("/auth/retry-request", (req, res) => {
+    if (!sessionActive || !settings) {
+      return res.status(403).json({ ok: false, error: "No active session." });
+    }
+
+    const rawName = String(req.body?.personName || "").trim();
+    if (!rawName) {
+      return res
+        .status(400)
+        .json({ ok: false, error: "Student name is required." });
+    }
+
+    const { deviceToken, shortId } = getOrCreateDeviceToken(req, res);
+    const ip = getClientIp(req);
+    const deviceInfo = parseDeviceInfo(req);
+
+    const check = isNameAllowed(rawName);
+    const canonicalName = check.canonicalName || rawName;
+    const safeName = getSafeStudentName(canonicalName);
+    const files = getStudentSubmissionFiles(canonicalName);
+
+    if (files.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "You don't have a submission to retry yet.",
+      });
+    }
+
+    const latest = files[0];
+
+    for (const reqItem of retryRequests.values()) {
+      if (reqItem.safeName === safeName && reqItem.status === "pending") {
+        reqItem.lastFile = latest.file;
+        reqItem.lastLabel = latest.label;
+        reqItem.lastSubmittedAt = latest.mtimeMs;
+        reqItem.ip = ip;
+        reqItem.deviceType = deviceInfo.deviceType;
+        reqItem.os = deviceInfo.os;
+        reqItem.browser = deviceInfo.browser;
+        reqItem.requestedAt = Date.now();
+        return res.json({ ok: true, request: reqItem });
+      }
+    }
+
+    const requestId = crypto.randomUUID();
+    const requestObj = {
+      id: requestId,
+      personName: canonicalName,
+      safeName,
+      deviceToken,
+      shortId,
+      ip,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      lastFile: latest.file,
+      lastLabel: latest.label,
+      lastSubmittedAt: latest.mtimeMs,
+      status: "pending",
+      requestedAt: Date.now(),
+      resolvedAt: null,
+      deletedLabel: null,
+    };
+
+    retryRequests.set(requestId, requestObj);
+    return res.json({ ok: true, request: requestObj });
+  });
+
+  app.get("/auth/retry-status/:requestId", (req, res) => {
+    const reqObj = retryRequests.get(req.params.requestId);
+    if (!reqObj) {
+      return res.status(404).json({ ok: false, error: "Request not found" });
+    }
+
+    const files = getStudentSubmissionFiles(reqObj.personName);
+    const limitSubmissions = Boolean(settings?.limitSubmissions);
+    const maxSubmissions = limitSubmissions
+      ? Math.max(1, Number(settings.maxSubmissions) || 1)
+      : 0;
+    const limitReached = limitSubmissions && files.length >= maxSubmissions;
+
+    return res.json({
+      ok: true,
+      id: reqObj.id,
+      status: reqObj.status,
+      personName: reqObj.personName,
+      deletedLabel: reqObj.deletedLabel || reqObj.lastLabel,
+      count: files.length,
+      maxSubmissions,
+      limitSubmissions,
+      limitReached,
+    });
+  });
+
+  app.post("/auth/login", (req, res) => {
+    if (!sessionActive || !settings) {
+      return res
+        .status(403)
+        .json({ ok: false, code: "NO_SESSION", error: "No active session." });
+    }
+
+    const rawName = String(req.body?.name || "").trim();
+    if (!rawName) {
+      return res
+        .status(400)
+        .json({ ok: false, code: "EMPTY_NAME", error: "Name cannot be empty." });
+    }
+
+    const { deviceToken, shortId } = getOrCreateDeviceToken(req, res);
+    const ip = getClientIp(req);
+    const deviceInfo = parseDeviceInfo(req);
+
+    const check = isNameAllowed(rawName);
+    if (!check.allowed) {
+      return res.status(403).json({
+        ok: false,
+        code: "NOT_IN_REGISTRY",
+        error: "This name is not on the allowed exam registry.",
+        deviceToken,
+      });
+    }
+
+    const canonicalName = check.canonicalName;
+    const normalized = normalizeName(canonicalName);
+    const existing = deviceBindings.get(deviceToken);
+
+    if (
+      settings.lockOneNamePerBrowser &&
+      existing &&
+      existing.normalizedName !== normalized
+    ) {
+      let pendingRequest = null;
+      for (const reqItem of switchRequests.values()) {
+        if (
+          reqItem.deviceToken === deviceToken &&
+          reqItem.status === "pending"
+        ) {
+          pendingRequest = reqItem;
+          break;
+        }
+      }
+
+      return res.status(409).json({
+        ok: false,
+        code: "DEVICE_LOCKED",
+        error: `This browser is locked to ${existing.name} for this session.`,
+        boundName: existing.name,
+        requestedName: canonicalName,
+        deviceToken,
+        shortId,
+        pendingRequestId: pendingRequest ? pendingRequest.id : null,
+      });
+    }
+
+    deviceBindings.set(deviceToken, {
+      name: canonicalName,
+      normalizedName: normalized,
+      ip,
+      deviceToken,
+      shortId,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      userAgent: deviceInfo.userAgent,
+      boundAt: existing ? existing.boundAt : Date.now(),
+      lastSeen: Date.now(),
+    });
+
+    return res.json({
+      ok: true,
+      boundName: canonicalName,
+      deviceToken,
+      shortId,
+      deviceType: deviceInfo.deviceType,
+    });
+  });
+
+  app.post("/auth/switch-request", (req, res) => {
+    if (!sessionActive || !settings) {
+      return res
+        .status(403)
+        .json({ ok: false, error: "No active session." });
+    }
+
+    const { deviceToken, shortId } = getOrCreateDeviceToken(req, res);
+    const ip = getClientIp(req);
+    const deviceInfo = parseDeviceInfo(req);
+    const rawToName = String(req.body?.toName || "").trim();
+
+    if (!rawToName) {
+      return res
+        .status(400)
+        .json({ ok: false, error: "Target name is required." });
+    }
+
+    const check = isNameAllowed(rawToName);
+    if (!check.allowed) {
+      return res.status(403).json({
+        ok: false,
+        code: "NOT_IN_REGISTRY",
+        error: "Requested name is not on the allowed exam registry.",
+      });
+    }
+
+    const existingBinding = deviceBindings.get(deviceToken);
+    const fromName =
+      existingBinding?.name ||
+      String(req.body?.fromName || "").trim() ||
+      "Unknown";
+    const toName = check.canonicalName;
+
+    for (const reqItem of switchRequests.values()) {
+      if (reqItem.deviceToken === deviceToken && reqItem.status === "pending") {
+        reqItem.fromName = fromName;
+        reqItem.toName = toName;
+        reqItem.ip = ip;
+        reqItem.deviceType = deviceInfo.deviceType;
+        reqItem.os = deviceInfo.os;
+        reqItem.browser = deviceInfo.browser;
+        reqItem.requestedAt = Date.now();
+        return res.json({ ok: true, request: reqItem });
+      }
+    }
+
+    const requestId = crypto.randomUUID();
+    const requestObj = {
+      id: requestId,
+      deviceToken,
+      shortId,
+      ip,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      fromName,
+      toName,
+      status: "pending",
+      requestedAt: Date.now(),
+      resolvedAt: null,
+    };
+
+    switchRequests.set(requestId, requestObj);
+    return res.json({ ok: true, request: requestObj });
+  });
+
+  app.get("/auth/switch-status/:requestId", (req, res) => {
+    const reqObj = switchRequests.get(req.params.requestId);
+    if (!reqObj) {
+      return res.status(404).json({ ok: false, error: "Request not found" });
+    }
+    return res.json({
+      ok: true,
+      id: reqObj.id,
+      status: reqObj.status,
+      fromName: reqObj.fromName,
+      toName: reqObj.toName,
     });
   });
 
@@ -87,6 +710,25 @@ function startServer(port = 3000) {
     res.json({ url: "/assets/" + req.file.filename });
   });
 
+  app.post(
+    "/upload-assets",
+    (req, res, next) => {
+      fs.mkdirSync("assets", { recursive: true });
+      for (const file of fs.readdirSync("assets")) {
+        if (file.startsWith("refrenceImg")) {
+          fs.rmSync(path.join("assets", file), { force: true });
+        }
+      }
+      req._refUploadIndex = 0;
+      next();
+    },
+    referenceUpload.array("assets"),
+    (req, res) => {
+      const urls = (req.files || []).map((file) => "/assets/" + file.filename);
+      res.json({ urls });
+    },
+  );
+
   app.use("/assets", express.static("assets"));
 
   app.post("/submit", (req, res) => {
@@ -94,20 +736,119 @@ function startServer(port = 3000) {
       return res.status(403).json({ error: "No active session" });
     }
 
-    const { html, personName } = req.body;
+    const { html, personName, submissionName } = req.body;
 
     if (!personName || !html) {
       return res.status(400).json({ error: "Missing name or work" });
     }
 
-    const safeName = personName.replace(/[^a-zA-Z0-9-_ ]/g, "");
+    const { deviceToken, shortId } = getOrCreateDeviceToken(req, res);
+    const ip = getClientIp(req);
+    const deviceInfo = parseDeviceInfo(req);
+
+    const check = isNameAllowed(personName);
+    if (!check.allowed) {
+      return res.status(403).json({
+        code: "NOT_IN_REGISTRY",
+        error: "Your name is not on the allowed exam registry.",
+      });
+    }
+
+    const canonicalName = check.canonicalName;
+    const normalized = normalizeName(canonicalName);
+    const existing = deviceBindings.get(deviceToken);
+
+    if (
+      settings.lockOneNamePerBrowser &&
+      existing &&
+      existing.normalizedName !== normalized
+    ) {
+      return res.status(403).json({
+        code: "DEVICE_LOCKED",
+        error: `This browser is locked to ${existing.name}. Request a name switch from the host.`,
+        boundName: existing.name,
+      });
+    }
+
+    const existingFiles = getStudentSubmissionFiles(canonicalName);
+    const limitSubmissions = Boolean(settings.limitSubmissions);
+    const maxSubmissions = limitSubmissions
+      ? Math.max(1, Number(settings.maxSubmissions) || 1)
+      : 0;
+
+    if (limitSubmissions && existingFiles.length >= maxSubmissions) {
+      return res.status(403).json({
+        ok: false,
+        code: "SUBMISSION_LIMIT_REACHED",
+        error: `You have reached the submission limit (${maxSubmissions}).`,
+        count: existingFiles.length,
+        maxSubmissions,
+        limitReached: true,
+      });
+    }
+
+    deviceBindings.set(deviceToken, {
+      name: canonicalName,
+      normalizedName: normalized,
+      ip,
+      deviceToken,
+      shortId,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      userAgent: deviceInfo.userAgent,
+      boundAt: existing ? existing.boundAt : Date.now(),
+      lastSeen: Date.now(),
+    });
+
+    const safeName = getSafeStudentName(canonicalName);
     const submittedAt = new Date().toISOString();
     const stamp = submittedAt.replace(/:/g, "-");
-    const personDir = `${settings.submissionsFolder}/${settings.sessionName}/${safeName}`;
+    const newCount = existingFiles.length + 1;
+    const rawLabel = String(submissionName || "").trim();
+    const displayLabel = rawLabel || `Submission ${newCount}`;
+    const safeLabel = getSafeSubmissionLabel(rawLabel);
+    const fileName = safeLabel ? `${safeLabel}__${stamp}.html` : `${stamp}.html`;
+    const personDir = path.join(
+      settings.submissionsFolder,
+      settings.sessionName,
+      safeName,
+    );
 
     fs.mkdirSync(personDir, { recursive: true });
-    fs.writeFileSync(`${personDir}/${stamp}.html`, html);
-    res.json({ ok: true });
+    fs.writeFileSync(path.join(personDir, fileName), html);
+
+    appendSubmissionMetadata({
+      personName: canonicalName,
+      safeName,
+      submissionName: displayLabel,
+      file: fileName,
+      submittedAt,
+      timestamp: Date.now(),
+      ip,
+      deviceToken,
+      shortId,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+    });
+
+    const limitReached = limitSubmissions && newCount >= maxSubmissions;
+
+    res.json({
+      ok: true,
+      deviceToken,
+      shortId,
+      count: newCount,
+      maxSubmissions,
+      limitSubmissions,
+      limitReached,
+      lastSubmission: {
+        file: fileName,
+        label: displayLabel,
+        mtimeMs: Date.now(),
+      },
+    });
   });
 
   return new Promise((resolve) => {
@@ -119,6 +860,17 @@ function startServer(port = 3000) {
 
 function setSettings(config) {
   settings = config;
+  allowedNameMap = new Map();
+  if (config && Array.isArray(config.allowedNames)) {
+    for (const raw of config.allowedNames) {
+      const cleaned = String(raw || "").trim().replace(/\s+/g, " ");
+      if (!cleaned) continue;
+      const key = normalizeName(cleaned);
+      if (!allowedNameMap.has(key)) {
+        allowedNameMap.set(key, cleaned);
+      }
+    }
+  }
 }
 
 function getSettings() {
@@ -128,16 +880,160 @@ function getSettings() {
 function startSession() {
   sessionId = crypto.randomUUID();
   sessionActive = true;
+  deviceBindings = new Map();
+  switchRequests = new Map();
+  retryRequests = new Map();
 }
 function endSession() {
   sessionId = 0;
   sessionActive = false;
+  browserExamKey = null;
+  deviceBindings = new Map();
+  switchRequests = new Map();
+  retryRequests = new Map();
+}
+
+function getRetryRequests() {
+  return Array.from(retryRequests.values()).sort((a, b) => {
+    if (a.status === "pending" && b.status !== "pending") return -1;
+    if (a.status !== "pending" && b.status === "pending") return 1;
+    return b.requestedAt - a.requestedAt;
+  });
+}
+
+function resolveRetryRequest(requestId, approve) {
+  const reqObj = retryRequests.get(requestId);
+  if (!reqObj) {
+    return { ok: false, error: "Request not found" };
+  }
+
+  reqObj.status = approve ? "approved" : "denied";
+  reqObj.resolvedAt = Date.now();
+
+  if (approve) {
+    const files = getStudentSubmissionFiles(reqObj.personName);
+    if (files.length > 0) {
+      const latest = files[0];
+      try {
+        fs.rmSync(latest.fullPath, { force: true });
+      } catch (err) {
+        console.error("Failed to delete last submission:", err);
+      }
+
+      const metaList = readSubmissionMetadata();
+      const filtered = metaList.filter(
+        (m) => !(m.safeName === reqObj.safeName && m.file === latest.file),
+      );
+      writeSubmissionMetadata(filtered);
+
+      reqObj.deletedFile = latest.file;
+      reqObj.deletedLabel = latest.label;
+    }
+  }
+
+  return { ok: true, request: reqObj };
+}
+
+function getSwitchRequests() {
+  return Array.from(switchRequests.values()).sort((a, b) => {
+    if (a.status === "pending" && b.status !== "pending") return -1;
+    if (a.status !== "pending" && b.status === "pending") return 1;
+    return b.requestedAt - a.requestedAt;
+  });
+}
+
+function resolveSwitchRequest(requestId, approve) {
+  const reqObj = switchRequests.get(requestId);
+  if (!reqObj) {
+    return { ok: false, error: "Request not found" };
+  }
+
+  reqObj.status = approve ? "approved" : "denied";
+  reqObj.resolvedAt = Date.now();
+
+  if (approve) {
+    const existing = deviceBindings.get(reqObj.deviceToken);
+    deviceBindings.set(reqObj.deviceToken, {
+      name: reqObj.toName,
+      normalizedName: normalizeName(reqObj.toName),
+      ip: reqObj.ip || existing?.ip || "unknown",
+      deviceToken: reqObj.deviceToken,
+      shortId: reqObj.shortId || formatShortId(reqObj.deviceToken),
+      deviceType: reqObj.deviceType || existing?.deviceType || "PC",
+      os: reqObj.os || existing?.os || "Unknown OS",
+      browser: reqObj.browser || existing?.browser || "Browser",
+      userAgent: existing?.userAgent || "",
+      boundAt: Date.now(),
+      lastSeen: Date.now(),
+    });
+  }
+
+  return { ok: true, request: reqObj };
+}
+
+function getDeviceMetadataForSession() {
+  const entries = readSubmissionMetadata();
+  const bySafeName = new Map();
+  const namesByIp = new Map();
+  const namesByToken = new Map();
+
+  for (const entry of entries) {
+    const safeName =
+      entry.safeName ||
+      String(entry.personName || "").replace(/[^a-zA-Z0-9-_ ]/g, "");
+    if (!safeName) continue;
+
+    const displayName = entry.personName || safeName;
+    const prev = bySafeName.get(safeName);
+    if (!prev || (entry.timestamp || 0) >= (prev.timestamp || 0)) {
+      bySafeName.set(safeName, {
+        personName: displayName,
+        ip: entry.ip || "unknown",
+        deviceToken: entry.deviceToken || "",
+        shortId: entry.shortId || formatShortId(entry.deviceToken),
+        deviceType: entry.deviceType || "PC",
+        os: entry.os || "Unknown OS",
+        browser: entry.browser || "Browser",
+        timestamp: entry.timestamp || 0,
+      });
+    }
+
+    if (entry.ip && entry.ip !== "unknown") {
+      if (!namesByIp.has(entry.ip)) namesByIp.set(entry.ip, new Set());
+      namesByIp.get(entry.ip).add(displayName);
+    }
+    if (entry.deviceToken) {
+      if (!namesByToken.has(entry.deviceToken)) {
+        namesByToken.set(entry.deviceToken, new Set());
+      }
+      namesByToken.get(entry.deviceToken).add(displayName);
+    }
+  }
+
+  return { bySafeName, namesByIp, namesByToken };
+}
+
+function setBrowserExamKey(key) {
+  browserExamKey = key || null;
+}
+
+function setEnforceBrowserExamKey(enabled) {
+  enforceBrowserExamKey = Boolean(enabled);
+  return enforceBrowserExamKey;
 }
 
 module.exports = {
   startServer,
+  getLocalIP,
   setSettings,
   getSettings,
   startSession,
   endSession,
+  setBrowserExamKey,
+  setEnforceBrowserExamKey,
+  getSwitchRequests,
+  resolveSwitchRequest,
+  getRetryRequests,
+  resolveRetryRequest,
+  getDeviceMetadataForSession,
 };

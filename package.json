@@ -1,7 +1,7 @@
 {
   "name": "CodeLo",
   "version": "1.0.0",
-  "description": "Adding flatpak support",
+  "description": "Enhanced local-first classroom coding exam platform with Safe Exam Browser integration (fork of TibeDev/CodeLo)",
   "main": "main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
@@ -31,7 +31,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "TibeDev",
+        "owner": "AloidTech",
         "repo": "CodeLo"
       }
     ],
@@ -57,7 +57,8 @@
     "jszip": "^3.10.1",
     "multer": "^2.2.0",
     "plist": "^3.1.0",
-    "split.js": "^1.6.5"
+    "split.js": "^1.6.5",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "electron": "^43.2.0",

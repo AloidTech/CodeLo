@@ -38,8 +38,15 @@ const jsEditor = CodeMirror.fromTextArea(document.getElementById("editor-js"), {
   gutters: ["CodeMirror-lint-markers"],
 });
 
+function isTypingHexColor(cm) {
+  const cur = cm.getCursor();
+  const before = (cm.getLine(cur.line) || "").slice(0, cur.ch);
+  return /#[0-9a-zA-Z]*$/.test(before);
+}
+
 htmlEditor.on("inputRead", function (cm) {
   if (!settings || !settings.autocompleteHtml) return;
+  if (isTypingHexColor(cm)) return;
   if (cm.state.completionActive) return;
   CodeMirror.commands.autocomplete(cm, null, {
     completeSingle: false,
@@ -48,6 +55,7 @@ htmlEditor.on("inputRead", function (cm) {
 
 cssEditor.on("inputRead", function (cm) {
   if (!settings || !settings.autocompleteCss) return;
+  if (isTypingHexColor(cm)) return;
   if (cm.state.completionActive) return;
   CodeMirror.commands.autocomplete(cm, null, {
     completeSingle: false,
@@ -56,11 +64,27 @@ cssEditor.on("inputRead", function (cm) {
 
 jsEditor.on("inputRead", function (cm) {
   if (!settings || !settings.autocompleteJs) return;
+  if (isTypingHexColor(cm)) return;
   if (cm.state.completionActive) return;
   CodeMirror.commands.autocomplete(cm, null, {
     completeSingle: false,
   });
 });
+
+if (window.CodeLoColorTools) {
+  window.CodeLoColorTools.attachColorTools(
+    htmlEditor,
+    () => Boolean(settings && settings.autocompleteHtml),
+  );
+  window.CodeLoColorTools.attachColorTools(
+    cssEditor,
+    () => Boolean(settings && settings.autocompleteCss),
+  );
+  window.CodeLoColorTools.attachColorTools(
+    jsEditor,
+    () => Boolean(settings && settings.autocompleteJs),
+  );
+}
 
 htmlEditor.on("change", ResetTimer);
 cssEditor.on("change", ResetTimer);
@@ -176,6 +200,43 @@ async function Format(editor, parser) {
 }
 
 const refrence = document.getElementById("refrence");
+const refrenceImg = document.getElementById("refrence-img");
+const refrenceControls = document.getElementById("refrence-controls");
+const refrenceCounter = document.getElementById("refrence-counter");
+let referenceImages = [];
+let referenceIndex = 0;
+
+function RenderReferenceImage() {
+  if (!refrenceImg || referenceImages.length === 0) return;
+  refrenceImg.src = referenceImages[referenceIndex];
+  if (refrenceControls && refrenceCounter) {
+    refrenceControls.style.display =
+      referenceImages.length > 1 ? "flex" : "none";
+    refrenceCounter.textContent = `${referenceIndex + 1} / ${referenceImages.length}`;
+  }
+}
+
+function SetReferenceImages(urls) {
+  const next = Array.isArray(urls) ? urls : [];
+  if (JSON.stringify(next) === JSON.stringify(referenceImages)) return;
+  referenceImages = next;
+  referenceIndex = 0;
+  RenderReferenceImage();
+}
+
+function PrevRefrence() {
+  if (referenceImages.length <= 1) return;
+  referenceIndex =
+    (referenceIndex - 1 + referenceImages.length) % referenceImages.length;
+  RenderReferenceImage();
+}
+
+function NextRefrence() {
+  if (referenceImages.length <= 1) return;
+  referenceIndex = (referenceIndex + 1) % referenceImages.length;
+  RenderReferenceImage();
+}
+
 let visible = false;
 function ShowRefrence() {
   refrence.style.display = visible ? "flex" : "none";

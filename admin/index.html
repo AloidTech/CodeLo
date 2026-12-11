@@ -1,229 +1,1239 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="stylesheet" href="style.css" />
-
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CodeLo — Exam Host Dashboard</title>
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"
+      href="../public/vendor/tabler-icons/tabler-icons.min.css"
     />
+    <link
+      rel="stylesheet"
+      href="../public/vendor/fonts/jetbrains-mono/jetbrains-mono.css"
+    />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div id="alert"></div>
+    <!-- Kindstep-style floating toast -->
+    <div id="alert" role="status" aria-live="polite">
+      <div class="toast-icon"><i class="ti ti-check"></i></div>
+      <div class="toast-body">
+        <span id="alert-text"></span>
+      </div>
+      <div class="toast-progress"></div>
+    </div>
+
+    <!-- Custom Floating Device Tooltip -->
+    <div id="device-tooltip" class="device-tooltip" role="tooltip" aria-hidden="true"></div>
+
+    <!-- Modal Overlay (Confirm & Prompt) -->
     <div id="overlay">
-      <div class="overlay-div" id="confirm">
-        <p id="confirm-message"></p>
-        <div class="field">
-          <button id="accept-btn">Ok</button>
-        </div>
-      </div>
-      <div class="overlay-div" id="prompt">
-        <p id="prompt-question"></p>
-        <div class="field">
-          <button id="accept-btn-prompt">Yes</button>
-          <button class="close-btn">No</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="titlebar"></div>
-    <div id="titlebar-btns">
-      <button onclick="MinimizeApp()" id="minimize-btn">-</button>
-      <button onclick="CloseApp()" id="close-btn">X</button>
-    </div>
-
-    <div class="panel" id="editor-settings">
-      <form name="settings" id="fields">
-        <h1>SESSION-SETTINGS</h1>
-        <div class="field-row full-width">
-          <div class="field full-width">
-            <p>Submissions Folder:</p>
-            <span
-              style="cursor: pointer"
-              onclick="ChooseFolder()"
-              id="folder-display"
-              >No Folder Selected</span
-            >
+      <div class="overlay-div modal-card" id="confirm">
+        <div class="modal-header">
+          <div class="modal-icon modal-icon-warn">
+            <i class="ti ti-alert-circle"></i>
           </div>
-        </div>
-
-        <div class="field-row full-width">
-          <div class="field full-width">
-            <p>Session Name:</p>
-            <input name="sessionName" type="text" />
-          </div>
-          <div class="field full-width">
-            <p>Session End Time:</p>
-            <input style="cursor: pointer" name="sessionTime" type="time" />
-          </div>
-        </div>
-        <h1>EDITOR-SETTINGS</h1>
-        <div class="field-row full-width">
-          <div class="field field-sidebyside">
-            <p>Autocomplete - HTML</p>
-            <input name="htmlCheckbox" class="checkbox" type="checkbox" />
-          </div>
-        </div>
-        <div class="field-row full-width">
-          <div class="field field-sidebyside">
-            <p>Autocomplete - CSS</p>
-            <input name="cssCheckbox" class="checkbox" type="checkbox" />
-          </div>
-        </div>
-        <div class="field-row full-width" style="margin-bottom: 10px">
-          <div class="field field-sidebyside">
-            <p>Autocomplete - Javascript</p>
-            <input name="jsCheckbox" class="checkbox" type="checkbox" />
-          </div>
-        </div>
-        <div class="field-row full-width">
-          <div class="field">
-            <p>Template Code:</p>
-            <button
-              class="upload-btn"
-              type="button"
-              id="template-btn"
-              onclick="ChooseFile('template')"
-              style="
-                height: 100%;
-                background-color: var(--bg);
-                color: var(--fg-muted);
-              "
-            >
-              Select a file
-            </button>
-            <input
-              hidden
-              class="file-select-input"
-              id="template-input"
-              name="templateCode"
-              type="file"
-              accept=".html"
-            />
-            <button
-              type="button"
-              onclick="ClearInput('template-input')"
-              style="background-color: var(--accent); color: var(--bg)"
-            >
-              Clear
-            </button>
-          </div>
-          <div class="field">
-            <p>Refrence Image:</p>
-            <button
-              class="upload-btn"
-              type="button"
-              id="refrence-btn"
-              onclick="ChooseFile('refrence')"
-              style="
-                height: 100%;
-                background-color: var(--bg);
-                color: var(--fg-muted);
-              "
-            >
-              Select a file
-            </button>
-            <input
-              hidden
-              class="file-select-input"
-              id="refrence-input"
-              name="refrenceImg"
-              type="file"
-              accept=".png,.jpg,.jpeg,image/*"
-            />
-            <button
-              type="button"
-              onclick="ClearInput('refrence-input')"
-              style="background-color: var(--accent); color: var(--bg)"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      </form>
-      <button onclick="StartSession()" id="start-session-btn">
-        START SESSION
-      </button>
-    </div>
-    <div class="panel" id="session-menu">
-      <div id="fields">
-        <h1>SESSION-MENU</h1>
-        <div class="field-row full-width">
-          <div class="field" id="session-link-field">
-            <p>
-              Session Live on:
-              <span
-                onmouseup="CopyLink(this)"
-                id="session-link"
-                class="highlighted"
-              ></span>
-            </p>
-          </div>
-        </div>
-        <div class="field-row full-width">
           <div>
-            <!-- This div is for styling purposes on how i setup my styling.-->
-            <div id="submission-list-nav">
-              <p>Users submissions</p>
-              <div id="submission-list-btns">
-                <button onclick="OpenFolder()" id="open-folder-btn">
-                  <i class="ti ti-folder"></i>
+            <h3>Notice</h3>
+            <p id="confirm-message"></p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="accept-btn">
+            OK
+          </button>
+        </div>
+      </div>
+
+      <div class="overlay-div modal-card" id="prompt">
+        <div class="modal-header">
+          <div class="modal-icon modal-icon-danger">
+            <i class="ti ti-alert-triangle"></i>
+          </div>
+          <div>
+            <h3>Confirm Action</h3>
+            <p id="prompt-question"></p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary close-btn">
+            Cancel
+          </button>
+          <button type="button" class="btn btn-danger" id="accept-btn-prompt">
+            End Session
+          </button>
+        </div>
+      </div>
+
+      <!-- Registry Upload & Preview Modal -->
+      <div class="overlay-div modal-card modal-card-wide" id="registry-modal">
+        <div class="modal-header modal-header-split">
+          <div class="modal-header-left">
+            <div class="modal-icon modal-icon-info">
+              <i class="ti ti-file-spreadsheet"></i>
+            </div>
+            <div>
+              <h3>Allowed Names Registry</h3>
+              <p>
+                Upload an Excel, CSV, or TXT sheet and verify the name column
+                and start row
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="win-btn"
+            onclick="CloseRegistryModal()"
+            aria-label="Close"
+          >
+            <i class="ti ti-x"></i>
+          </button>
+        </div>
+
+        <!-- Stage 1: Format Reference + Upload Dropzone -->
+        <div id="registry-upload-stage" class="registry-stage">
+          <div class="registry-ref-box">
+            <div class="registry-ref-header">
+              <span class="registry-ref-title">
+                <i class="ti ti-table"></i>
+                How your sheet should look
+              </span>
+              <span class="registry-ref-hint">
+                Header in Row 1 • Names start at Row 2 (adjustable)
+              </span>
+            </div>
+            <div class="sheet-preview-wrap sheet-ref-wrap">
+              <table class="sheet-table">
+                <thead>
+                  <tr>
+                    <th class="sheet-row-num">#</th>
+                    <th class="col-selected">
+                      A <span class="col-active-tag">Names</span>
+                    </th>
+                    <th>B <span class="col-opt-tag">Optional</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="row-skipped">
+                    <td class="sheet-row-num">1</td>
+                    <td>Student Name</td>
+                    <td>Class</td>
+                  </tr>
+                  <tr>
+                    <td class="sheet-row-num">2</td>
+                    <td class="cell-active-col">Ada Lovelace</td>
+                    <td>CS-101</td>
+                  </tr>
+                  <tr>
+                    <td class="sheet-row-num">3</td>
+                    <td class="cell-active-col">Alan Turing</td>
+                    <td>CS-101</td>
+                  </tr>
+                  <tr>
+                    <td class="sheet-row-num">4</td>
+                    <td class="cell-active-col">Grace Hopper</td>
+                    <td>CS-101</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="registry-dropzone"
+            id="registry-dropzone-btn"
+            onclick="PickRegistryFile()"
+          >
+            <div class="dropzone-icon">
+              <i class="ti ti-upload"></i>
+            </div>
+            <div class="dropzone-title">Choose a registry sheet</div>
+            <div class="dropzone-sub">
+              Supports Excel (.xlsx, .xls), CSV (.csv), and Text (.txt)
+            </div>
+          </button>
+        </div>
+
+        <!-- Stage 2: Interactive Preview (replaces Upload section after upload) -->
+        <div
+          id="registry-preview-stage"
+          class="registry-stage"
+          style="display: none"
+        >
+          <div class="registry-file-bar">
+            <div class="registry-file-info">
+              <i class="ti ti-file-spreadsheet"></i>
+              <span id="registry-preview-filename">roster.xlsx</span>
+              <span class="badge badge-success" id="registry-preview-count">
+                0 names
+              </span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              onclick="PickRegistryFile()"
+            >
+              <i class="ti ti-replace"></i>
+              Change file
+            </button>
+          </div>
+
+          <div class="registry-controls-bar">
+            <div class="registry-control">
+              <label for="registry-col-select">Name column</label>
+              <select id="registry-col-select" class="select-input"></select>
+            </div>
+            <div class="registry-control">
+              <label for="registry-start-row">Start row</label>
+              <div class="stepper-input">
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  id="registry-row-dec"
+                  onclick="StepRegistryStartRow(-1)"
+                >
+                  <i class="ti ti-minus"></i>
                 </button>
-                <button id="refresh-submission-list-btn">
-                  <i class="ti ti-reload"></i>
+                <input
+                  id="registry-start-row"
+                  type="number"
+                  min="1"
+                  value="2"
+                />
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  id="registry-row-inc"
+                  onclick="StepRegistryStartRow(1)"
+                >
+                  <i class="ti ti-plus"></i>
                 </button>
               </div>
             </div>
-            <div id="submission-list" class="full-width">
-              <div id="submission-list-tabs">
-                <span>Username</span><span>last upload at</span
-                ><span>amount</span>
+          </div>
+
+          <div class="sheet-preview-wrap" id="registry-preview-table-wrap">
+            <table class="sheet-table" id="registry-preview-table"></table>
+          </div>
+          <div
+            class="sheet-preview-footnote"
+            id="registry-preview-footnote"
+          ></div>
+        </div>
+
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            onclick="CloseRegistryModal()"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            id="registry-apply-btn"
+            onclick="ApplyRegistrySelection()"
+            disabled
+          >
+            Use 0 Names
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="app-shell">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-logo">
+            <i class="ti ti-code"></i>
+          </div>
+          <span class="brand-name">CodeLo</span>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-label">MENU</div>
+          <nav class="sidebar-nav">
+            <div class="nav-item active" id="nav-setup">
+              <i class="ti ti-sliders"></i>
+              <span>Session Setup</span>
+            </div>
+            <div class="nav-item" id="nav-live">
+              <i class="ti ti-broadcast"></i>
+              <span>Live Session</span>
+              <span class="nav-live-dot" id="nav-live-dot"></span>
+            </div>
+          </nav>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-label">WORKSPACE</div>
+          <nav class="sidebar-nav">
+            <button
+              type="button"
+              class="nav-item nav-button"
+              onclick="OpenFolder()"
+            >
+              <i class="ti ti-folder-open"></i>
+              <span>Submissions Folder</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="server-card">
+            <div class="server-avatar">
+              <i class="ti ti-network"></i>
+            </div>
+            <div class="server-meta">
+              <div class="server-title">
+                LAN Server
+                <span class="status-dot-green"></span>
               </div>
-              <div id="submission-list-rows"></div>
+              <div class="server-url" id="sidebar-server-url">
+                Starting...
+              </div>
             </div>
           </div>
         </div>
-        <h1>GENERATING SEB FILE (SAFE EXAM BROWSER)</h1>
-        <div class="field-row full-width">
-          <div class="field full-width">
-            <p style="display: none" id="seb-download-field">
-              Seb download link:
-              <span
-                onclick="CopyLink(this)"
-                class="highlighted"
-                id="seb-download-link"
-              ></span>
-            </p>
+      </aside>
+
+      <!-- Main Column -->
+      <div class="main-column">
+        <!-- Topbar (Draggable titlebar) -->
+        <header class="topbar" id="titlebar">
+          <div class="breadcrumb">
+            <span class="crumb-root">CodeLo</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-current" id="topbar-breadcrumb"
+              >Session Setup</span
+            >
           </div>
-        </div>
-        <div class="field-row full-width" id="seb-row">
-          <div class="field full-width">
-            <p>Seb Unlock Password:</p>
-            <input id="seb-settings-password" type="text" />
+          <div class="window-controls" id="titlebar-btns">
+            <button
+              type="button"
+              class="win-btn"
+              onclick="MinimizeApp()"
+              id="minimize-btn"
+              title="Minimize"
+            >
+              <i class="ti ti-minus"></i>
+            </button>
+            <button
+              type="button"
+              class="win-btn"
+              onclick="MaximizeApp()"
+              id="maximize-btn"
+              title="Maximize"
+            >
+              <i class="ti ti-square"></i>
+            </button>
+            <button
+              type="button"
+              class="win-btn win-btn-close"
+              onclick="CloseApp()"
+              id="close-btn"
+              title="Close"
+            >
+              <i class="ti ti-x"></i>
+            </button>
           </div>
-          <div class="field full-width">
-            <p>Seb Quit Password:</p>
-            <input id="seb-quit-password" type="text" />
+        </header>
+
+        <!-- Scrollable Workspace -->
+        <main class="workspace">
+          <!-- PANEL 1: SESSION SETUP -->
+          <div class="panel" id="editor-settings">
+            <div class="page-header">
+              <div class="page-title-group">
+                <div class="page-title-row">
+                  <h1>Session Setup</h1>
+                  <span class="badge badge-neutral">Not started</span>
+                </div>
+                <p class="page-subtitle">
+                  Configure your local coding exam, starter files, and editor
+                  options
+                </p>
+              </div>
+              <div class="page-actions">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-lg"
+                  onclick="
+                    Prompt(
+                      'Reset exam fields and toggles for a new exam?',
+                      ResetExamForm,
+                      'Reset Form',
+                    )
+                  "
+                  id="reset-exam-btn"
+                  title="Clear fields for a new exam"
+                >
+                  <i class="ti ti-refresh"></i>
+                  New Exam
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-lg"
+                  onclick="StartSession()"
+                  id="start-session-btn"
+                >
+                  <i class="ti ti-player-play-filled"></i>
+                  Start Session
+                </button>
+              </div>
+            </div>
+
+            <form name="settings" id="fields" class="dashboard-grid">
+              <!-- Left Column: Exam Configuration + Access & Device Control -->
+              <div class="main-stack">
+                <section class="card">
+                    <div class="card-header">
+                      <div>
+                        <h2>Exam configuration</h2>
+                        <p class="card-subtitle">
+                          Required details before students can join over LAN
+                        </p>
+                      </div>
+                    </div>
+
+                    <div class="card-rows">
+                      <!-- Submissions Folder -->
+                      <div class="config-row">
+                        <div class="row-left">
+                          <div class="row-icon">
+                            <i class="ti ti-folder"></i>
+                          </div>
+                          <div class="row-info">
+                            <div class="row-title">Submissions folder</div>
+                            <div
+                              class="row-desc mono-truncate"
+                              id="folder-display"
+                              onclick="ChooseFolder()"
+                            >
+                              No Folder Selected
+                            </div>
+                          </div>
+                        </div>
+                        <div class="row-right">
+                          <button
+                            type="button"
+                            class="btn btn-secondary"
+                            onclick="ChooseFolder()"
+                          >
+                            Choose folder
+                          </button>
+                        </div>
+                      </div>
+
+                      <!-- Session Name -->
+                      <div class="config-row">
+                        <div class="row-left">
+                          <div class="row-icon">
+                            <i class="ti ti-tag"></i>
+                          </div>
+                          <div class="row-info">
+                            <div class="row-title">Session name</div>
+                            <div class="row-desc">
+                              Used as the subfolder name for student submissions
+                            </div>
+                          </div>
+                        </div>
+                        <div class="row-right row-input-wrap">
+                          <input
+                            name="sessionName"
+                            type="text"
+                            class="text-input"
+                            placeholder="e.g. Midterm-HTML-101"
+                          />
+                        </div>
+                      </div>
+
+                      <!-- Session End Time -->
+                      <div class="config-row config-row-time">
+                        <div class="row-left">
+                          <div class="row-icon">
+                            <i class="ti ti-clock"></i>
+                          </div>
+                          <div class="row-info">
+                            <div class="row-title">Session end time</div>
+                            <div class="row-desc">
+                              Countdown target shown in the student editor
+                            </div>
+                          </div>
+                        </div>
+                        <div class="row-right time-input-wrap">
+                          <input
+                            name="sessionTime"
+                            id="session-time-input"
+                            type="hidden"
+                          />
+                          <div class="datetime-picker" id="datetime-picker">
+                            <div class="dt-field">
+                              <span class="dt-mini-label">Hour</span>
+                              <input
+                                type="text"
+                                inputmode="numeric"
+                                maxlength="2"
+                                id="dt-hour"
+                                class="dt-seg"
+                                placeholder="02"
+                                aria-label="Hour (01-12)"
+                              />
+                            </div>
+                            <span class="dt-sep">:</span>
+                            <div class="dt-field">
+                              <span class="dt-mini-label">Min</span>
+                              <input
+                                type="text"
+                                inputmode="numeric"
+                                maxlength="2"
+                                id="dt-minute"
+                                class="dt-seg"
+                                placeholder="30"
+                                aria-label="Minute (00-59)"
+                              />
+                            </div>
+                            <div
+                              class="ampm-toggle"
+                              id="dt-ampm-toggle"
+                              role="group"
+                              aria-label="AM or PM"
+                            >
+                              <button
+                                type="button"
+                                class="ampm-btn"
+                                data-period="AM"
+                              >
+                                AM
+                              </button>
+                              <button
+                                type="button"
+                                class="ampm-btn active"
+                                data-period="PM"
+                              >
+                                PM
+                              </button>
+                            </div>
+                          </div>
+
+                          <div class="dt-presets">
+                            <button
+                              type="button"
+                              class="dt-preset-btn"
+                              data-add-mins="30"
+                            >
+                              +30m
+                            </button>
+                            <button
+                              type="button"
+                              class="dt-preset-btn"
+                              data-add-mins="60"
+                            >
+                              +1h
+                            </button>
+                            <button
+                              type="button"
+                              class="dt-preset-btn"
+                              data-add-mins="120"
+                            >
+                              +2h
+                            </button>
+                          </div>
+                          <span
+                            class="field-error"
+                            id="session-time-error"
+                            style="display: none"
+                          ></span>
+                        </div>
+                      </div>
+
+                      <!-- Template Code -->
+                      <div class="config-row">
+                        <div class="row-left">
+                          <div class="row-icon">
+                            <i class="ti ti-file-code"></i>
+                          </div>
+                          <div class="row-info">
+                            <div class="row-title">
+                              Template code (optional)
+                            </div>
+                            <div class="row-desc">
+                              Starter `.html` file loaded into the editor
+                            </div>
+                          </div>
+                        </div>
+                        <div class="row-right file-actions">
+                          <button
+                            class="btn btn-secondary upload-btn"
+                            type="button"
+                            id="template-btn"
+                            onclick="ChooseFile('template')"
+                          >
+                            Select a file
+                          </button>
+                          <input
+                            hidden
+                            class="file-select-input"
+                            id="template-input"
+                            name="templateCode"
+                            type="file"
+                            accept=".html"
+                          />
+                          <button
+                            type="button"
+                            class="btn btn-ghost-danger btn-icon-only"
+                            onclick="ClearInput('template-input')"
+                            title="Clear template"
+                          >
+                            <i class="ti ti-x"></i>
+                          </button>
+                        </div>
+                      </div>
+
+                      <!-- Reference Images -->
+                      <div class="config-row">
+                        <div class="row-left">
+                          <div class="row-icon">
+                            <i class="ti ti-photo"></i>
+                          </div>
+                          <div class="row-info">
+                            <div class="row-title">
+                              Reference images (optional)
+                            </div>
+                            <div class="row-desc">
+                              One or more mockup images students can view during
+                              the exam
+                            </div>
+                          </div>
+                        </div>
+                        <div class="row-right file-actions">
+                          <button
+                            class="btn btn-secondary upload-btn"
+                            type="button"
+                            id="refrence-btn"
+                            onclick="ChooseFile('refrence')"
+                          >
+                            Select files
+                          </button>
+                          <input
+                            hidden
+                            multiple
+                            class="file-select-input"
+                            id="refrence-input"
+                            name="refrenceImg"
+                            type="file"
+                            accept=".png,.jpg,.jpeg,.webp,image/*"
+                          />
+                          <button
+                            type="button"
+                            class="btn btn-ghost-danger btn-icon-only"
+                            onclick="ClearInput('refrence-input')"
+                            title="Clear reference images"
+                          >
+                            <i class="ti ti-x"></i>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!-- Access & Device Control Card (under Exam Configuration) -->
+                  <section class="card">
+                    <div class="card-header">
+                      <div>
+                        <h2>Access &amp; device control</h2>
+                        <p class="card-subtitle">
+                          Restrict logins and lock browsers per session
+                        </p>
+                      </div>
+                      <span
+                        class="badge badge-neutral"
+                        id="access-control-badge"
+                        >Off</span
+                      >
+                    </div>
+
+                    <div class="card-rows">
+                      <label class="toggle-row">
+                        <div class="toggle-left">
+                          <div class="mini-icon">
+                            <i class="ti ti-list-check"></i>
+                          </div>
+                          <div>
+                            <div class="toggle-title">
+                              Restrict logins to registry
+                            </div>
+                            <div class="toggle-sub">
+                              Only allow student names from an uploaded sheet
+                            </div>
+                          </div>
+                        </div>
+                        <div class="switch-wrap">
+                          <input
+                            id="restrict-registry-toggle"
+                            name="restrictRegistry"
+                            class="switch-input"
+                            type="checkbox"
+                          />
+                          <span class="switch-track"></span>
+                        </div>
+                      </label>
+
+                      <div
+                        class="registry-upload-row"
+                        id="registry-upload-row"
+                        style="display: none"
+                      >
+                        <div class="registry-meta">
+                          <span
+                            class="registry-filename"
+                            id="registry-file-display"
+                          >
+                            No registry sheet selected
+                          </span>
+                          <span
+                            class="badge badge-info"
+                            id="registry-count-badge"
+                            style="display: none"
+                          >
+                            0 names
+                          </span>
+                        </div>
+                        <div class="registry-actions">
+                          <button
+                            type="button"
+                            class="btn btn-secondary btn-sm"
+                            id="registry-upload-btn"
+                            onclick="OpenRegistryModal()"
+                          >
+                            <i class="ti ti-file-spreadsheet"></i>
+                            Upload sheet
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-sm"
+                            id="registry-clear-btn"
+                            onclick="ClearRegistryFile()"
+                            style="display: none"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+
+                      <label class="toggle-row">
+                        <div class="toggle-left">
+                          <div class="mini-icon">
+                            <i class="ti ti-user-shield"></i>
+                          </div>
+                          <div>
+                            <div class="toggle-title">One name per browser</div>
+                            <div class="toggle-sub">
+                              Require host approval to switch student names
+                            </div>
+                          </div>
+                        </div>
+                        <div class="switch-wrap">
+                          <input
+                            id="lock-browser-toggle"
+                            name="lockOneNamePerBrowser"
+                            class="switch-input"
+                            type="checkbox"
+                          />
+                          <span class="switch-track"></span>
+                        </div>
+                      </label>
+
+                      <label class="toggle-row">
+                        <div class="toggle-left">
+                          <div class="mini-icon">
+                            <i class="ti ti-upload"></i>
+                          </div>
+                          <div>
+                            <div class="toggle-title">
+                              Limit submissions per student
+                            </div>
+                            <div class="toggle-sub">
+                              Lock student out after reaching max submissions
+                            </div>
+                          </div>
+                        </div>
+                        <div class="switch-wrap">
+                          <input
+                            id="limit-submissions-toggle"
+                            name="limitSubmissions"
+                            class="switch-input"
+                            type="checkbox"
+                          />
+                          <span class="switch-track"></span>
+                        </div>
+                      </label>
+
+                      <div
+                        class="registry-upload-row"
+                        id="submission-limit-row"
+                        style="display: none"
+                      >
+                        <div class="registry-meta">
+                          <span class="registry-filename">
+                            Max submissions per student name
+                          </span>
+                        </div>
+                        <div class="stepper-input">
+                          <button
+                            type="button"
+                            class="stepper-btn"
+                            onclick="StepMaxSubmissions(-1)"
+                          >
+                            <i class="ti ti-minus"></i>
+                          </button>
+                          <input
+                            id="max-submissions-input"
+                            name="maxSubmissions"
+                            type="number"
+                            min="1"
+                            max="99"
+                            value="1"
+                          />
+                          <button
+                            type="button"
+                            class="stepper-btn"
+                            onclick="StepMaxSubmissions(1)"
+                          >
+                            <i class="ti ti-plus"></i>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                  <!-- Right Column: Autocomplete, SEB & Preferences -->
+                  <div class="side-stack">
+                    <section class="card">
+                      <div class="card-header">
+                        <div>
+                          <h2>Editor autocomplete</h2>
+                          <p class="card-subtitle">
+                            Toggle code completion per language
+                          </p>
+                        </div>
+                      </div>
+
+                      <div class="card-rows">
+                        <label class="toggle-row">
+                          <div class="toggle-left">
+                            <div class="mini-icon">
+                              <i class="ti ti-brand-html5"></i>
+                            </div>
+                            <span>HTML autocomplete</span>
+                          </div>
+                          <div class="switch-wrap">
+                            <input
+                              name="htmlCheckbox"
+                              class="switch-input"
+                              type="checkbox"
+                            />
+                            <span class="switch-track"></span>
+                          </div>
+                        </label>
+
+                        <label class="toggle-row">
+                          <div class="toggle-left">
+                            <div class="mini-icon">
+                              <i class="ti ti-brand-css3"></i>
+                            </div>
+                            <span>CSS autocomplete</span>
+                          </div>
+                          <div class="switch-wrap">
+                            <input
+                              name="cssCheckbox"
+                              class="switch-input"
+                              type="checkbox"
+                            />
+                            <span class="switch-track"></span>
+                          </div>
+                        </label>
+
+                        <label class="toggle-row">
+                          <div class="toggle-left">
+                            <div class="mini-icon">
+                              <i class="ti ti-brand-javascript"></i>
+                            </div>
+                            <span>JavaScript autocomplete</span>
+                          </div>
+                          <div class="switch-wrap">
+                            <input
+                              name="jsCheckbox"
+                              class="switch-input"
+                              type="checkbox"
+                            />
+                            <span class="switch-track"></span>
+                          </div>
+                        </label>
+                      </div>
+                    </section>
+
+                    <!-- Safe Exam Browser Card (on Home Page) -->
+                    <section class="card">
+                      <div class="card-header">
+                        <div>
+                          <h2>Safe Exam Browser</h2>
+                          <p class="card-subtitle">
+                            Generate a locked-down .seb file for this session
+                          </p>
+                        </div>
+                        <span class="badge badge-info">SEB</span>
+                      </div>
+
+                      <div class="card-body-stack">
+                        <div class="input-group">
+                          <label for="seb-settings-password"
+                            >SEB unlock password</label
+                          >
+                          <input
+                            id="seb-settings-password"
+                            type="text"
+                            class="text-input"
+                            placeholder="Encrypts .seb config"
+                          />
+                        </div>
+
+                        <div class="input-group">
+                          <label for="seb-quit-password"
+                            >SEB quit password</label
+                          >
+                          <input
+                            id="seb-quit-password"
+                            type="text"
+                            class="text-input"
+                            placeholder="Required to exit SEB"
+                          />
+                        </div>
+
+                        <div class="seb-toggle-box">
+                          <label class="toggle-row compact-toggle">
+                            <div class="toggle-left">
+                              <div>
+                                <div class="toggle-title">
+                                  Enforce Browser Exam Key
+                                </div>
+                                <div class="toggle-sub">
+                                  Reject requests without matching SEB hash
+                                </div>
+                              </div>
+                            </div>
+                            <div class="switch-wrap">
+                              <input
+                                id="seb-enforce-key-setup"
+                                class="switch-input seb-enforce-toggle"
+                                type="checkbox"
+                              />
+                              <span class="switch-track"></span>
+                            </div>
+                          </label>
+                        </div>
+
+                        <button
+                          type="button"
+                          class="btn btn-primary full-btn"
+                          id="generate-seb-btn"
+                          onclick="GenerateSebConfig()"
+                        >
+                          <i class="ti ti-file-certificate"></i>
+                          Generate .seb file
+                        </button>
+
+                        <div
+                          id="seb-download-field"
+                          class="seb-ready-box"
+                          style="display: none"
+                        >
+                          <div class="seb-ready-top">
+                            <span class="badge badge-success">Ready</span>
+                            <span class="seb-ready-label">Download URL</span>
+                          </div>
+                          <span
+                            onclick="CopyLink(this)"
+                            class="highlighted mono-pill mono-pill-block"
+                            id="seb-download-link"
+                            title="Click to copy"
+                          ></span>
+                          <div class="seb-ready-actions">
+                            <button
+                              type="button"
+                              class="btn btn-secondary btn-sm"
+                              onclick="SaveSebAs()"
+                            >
+                              <i class="ti ti-download"></i>
+                              Save .seb As…
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-secondary btn-sm"
+                              onclick="ShowSebInFolder()"
+                            >
+                              <i class="ti ti-folder-open"></i>
+                              Show in folder
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <!-- Preferences Card -->
+                    <section class="card">
+                      <div class="card-header">
+                        <div>
+                          <h2>Preferences</h2>
+                          <p class="card-subtitle">
+                            Remember your host setup between app launches
+                          </p>
+                        </div>
+                        <span
+                          class="badge badge-neutral"
+                          id="autosave-prefs-badge"
+                          >Off</span
+                        >
+                      </div>
+
+                      <div class="card-rows">
+                        <label class="toggle-row">
+                          <div class="toggle-left">
+                            <div class="mini-icon">
+                              <i class="ti ti-device-floppy"></i>
+                            </div>
+                            <div>
+                              <div class="toggle-title">
+                                Auto-save preferences
+                              </div>
+                              <div class="toggle-sub">
+                                Save folder, autocomplete, SEB, and limit/browser
+                                toggles locally (session name stays fresh)
+                              </div>
+                            </div>
+                          </div>
+                          <div class="switch-wrap">
+                            <input
+                              id="autosave-prefs-toggle"
+                              class="switch-input"
+                              type="checkbox"
+                            />
+                            <span class="switch-track"></span>
+                          </div>
+                        </label>
+                      </div>
+                    </section>
+                  </div>
+            </form>
           </div>
-        </div>
-        <button
-          type="button"
-          id="generate-seb-btn"
-          onclick="GenerateSebConfig()"
-        >
-          Generate
-        </button>
-        <button
-          id="end-session-btn"
-          onclick="
-            Prompt(
-              'Manually ending session will delete current work students are working on!',
-              EndSession,
-            )
-          "
-        >
-          END SESSION
-        </button>
+
+          <!-- PANEL 2: LIVE SESSION -->
+          <div class="panel" id="session-menu">
+            <div class="page-header">
+              <div class="page-title-group">
+                <div class="page-title-row">
+                  <h1 id="live-session-title">Live Session</h1>
+                  <span class="badge badge-success">
+                    <span class="badge-dot"></span>
+                    Live
+                  </span>
+                </div>
+                <p class="page-subtitle">
+                  Students can connect over LAN and submit directly to your
+                  computer
+                </p>
+              </div>
+              <div class="page-actions">
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  id="end-session-btn"
+                  onclick="
+                    Prompt(
+                      'Manually ending session will delete current work students are working on!',
+                      EndSession,
+                      'End Session',
+                    )
+                  "
+                >
+                  <i class="ti ti-player-stop-filled"></i>
+                  End Session
+                </button>
+              </div>
+            </div>
+
+            <div class="live-single-col">
+              <!-- Live Network-Changed Warning Banner -->
+              <section
+                class="card network-changed-banner"
+                id="network-changed-banner"
+                style="display: none"
+              >
+                <div class="network-banner-body">
+                  <div class="network-banner-icon">
+                    <i class="ti ti-wifi-off"></i>
+                  </div>
+                  <div class="network-banner-text">
+                    <div class="network-banner-title">
+                      Network changed since session started
+                    </div>
+                    <div
+                      class="network-banner-desc"
+                      id="network-changed-details"
+                    ></div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm"
+                  id="restart-session-network-btn"
+                  onclick="RestartSessionOnNewNetwork()"
+                >
+                  <i class="ti ti-refresh"></i>
+                  Restart Session
+                </button>
+              </section>
+
+              <!-- Session Link Card -->
+              <section class="card">
+                <div class="link-bar">
+                  <div class="link-bar-header">
+                    <div class="row-icon row-icon-green">
+                      <i class="ti ti-link"></i>
+                    </div>
+                    <div class="row-info">
+                      <div class="row-title">Student editor URL</div>
+                      <div class="row-desc">
+                        Share this link on the LAN or use the generated .seb
+                        file
+                      </div>
+                    </div>
+                  </div>
+                  <div class="link-pill-group">
+                    <span
+                      onmouseup="CopyLink(this)"
+                      id="session-link"
+                      class="highlighted mono-pill"
+                      title="Click to copy"
+                    ></span>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      onclick="
+                        CopyLink(document.getElementById('session-link'))
+                      "
+                    >
+                      <i class="ti ti-copy"></i>
+                      Copy
+                    </button>
+                  </div>
+                </div>
+                <div class="network-notice-bar">
+                  <span class="network-name-pill">
+                    <i class="ti ti-wifi"></i>
+                    <span id="live-network-name">Detecting network...</span>
+                  </span>
+                  <span class="network-notice-text">
+                    <i class="ti ti-alert-circle"></i>
+                    Students and your laptop must stay connected to the same
+                    network you started this session on (<strong
+                      id="live-network-inline"
+                      >...</strong
+                    >).
+                  </span>
+                </div>
+              </section>
+
+              <!-- Name-Switch Requests Card (visible when pending requests exist) -->
+              <section
+                class="card card-switch-requests"
+                id="switch-requests-card"
+                style="display: none"
+              >
+                <div class="card-header">
+                  <div>
+                    <h2>Name-switch requests</h2>
+                    <p class="card-subtitle">
+                      Students requesting to switch names on a locked browser
+                    </p>
+                  </div>
+                  <span class="badge badge-warn" id="switch-requests-count">
+                    0 pending
+                  </span>
+                </div>
+                <div id="switch-requests-list"></div>
+              </section>
+
+              <!-- Retry Requests Card (visible when pending retry requests exist) -->
+              <section
+                class="card card-retry-requests"
+                id="retry-requests-card"
+                style="display: none"
+              >
+                <div class="card-header">
+                  <div>
+                    <h2>Retry requests</h2>
+                    <p class="card-subtitle">
+                      Approving deletes the student's last submission so they can
+                      re-submit
+                    </p>
+                  </div>
+                  <span class="badge badge-warn" id="retry-requests-count">
+                    0 pending
+                  </span>
+                </div>
+                <div id="retry-requests-list"></div>
+              </section>
+
+              <!-- Submissions Card -->
+              <section class="card card-submissions">
+                <div class="card-header">
+                  <div>
+                    <h2>Student submissions</h2>
+                    <p class="card-subtitle">
+                      Saved automatically into your chosen session folder
+                    </p>
+                  </div>
+                  <div class="card-header-actions" id="submission-list-btns">
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      onclick="OpenFolder()"
+                      id="open-folder-btn"
+                      title="Open submissions folder"
+                    >
+                      <i class="ti ti-folder"></i>
+                      Open folder
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      id="refresh-submission-list-btn"
+                      title="Refresh submissions"
+                    >
+                      <i class="ti ti-reload"></i>
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+
+                <div id="submission-list">
+                  <div id="submission-list-tabs">
+                    <span>Student</span>
+                    <span>Last upload</span>
+                    <span>Submissions</span>
+                  </div>
+                  <div id="submission-list-rows"></div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </main>
       </div>
     </div>
 

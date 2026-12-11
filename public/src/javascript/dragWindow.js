@@ -39,10 +39,17 @@ function makeDraggable(className) {
 
     el.addEventListener("pointermove", (e) => {
       if (shield) return;
+      if (e.target.closest("button, a, input, select, textarea, #refrence-controls")) {
+        el.style.cursor = "default";
+        return;
+      }
       el.style.cursor = edgeCursor(getEdges(e, el.getBoundingClientRect()));
     });
 
     el.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button, a, input, select, textarea, #refrence-controls")) {
+        return;
+      }
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
 
