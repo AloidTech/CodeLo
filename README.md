@@ -54,6 +54,8 @@ Everything added here is designed to make running a classroom coding test smooth
 
 ## How to Run an Exam (4-Step Lecturer Guide)
 
+> **Full Guide:** See the **[Step-by-Step Class Setup & Instruction Manual](./docs/INSTRUCTION_MANUAL.md)** for a complete walkthrough of every setting, live monitoring, and exam-day troubleshooting.
+
 1. **Install & Open CodeLo:** Download and run **`CodeLo Setup 1.0.0.exe`** from the [v1.0.0 Release](https://github.com/AloidTech/CodeLo/releases/tag/v1.0.0) (or launch `npm start` from source).
 2. **Set Up the Test:** Choose your **Submissions folder**, enter a **Session name** (e.g., `Web Design Test - Tuesday`), pick an **End time** (or click `+1h`), and optionally attach a starter `.html` template or reference images.
 3. **Configure Security & SEB:** Under **Access & device control**, enable a class roster sheet, one-name-per-browser locking, or submission limits if desired. Under **Safe Exam Browser**, set your unlock and quit passwords, toggle **Enforce Browser Exam Key** if you want to block normal browsers, and click **Generate .seb file**.
