@@ -16,6 +16,7 @@ const {
   getSebLogReports,
   dismissSebLogReport,
 } = require("./server");
+const { computeSebConfigKey } = require("./sebConfigKey");
 const { execFile } = require("child_process");
 const os = require("os");
 const fs = require("fs");
@@ -416,15 +417,40 @@ app.whenReady().then(async () => {
     assetsDir,
   });
   createWindow();
+  autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.checkForUpdatesAndNotify();
 });
 
-autoUpdater.on("update-available", () => {
-  console.log("Update available");
-});
+let updatePromptOpen = false;
 
-autoUpdater.on("update-downloaded", () => {
-  autoUpdater.quitAndInstall();
+autoUpdater.on("update-downloaded", async (info) => {
+  if (updatePromptOpen) return;
+  updatePromptOpen = true;
+  const versionLabel = info?.version ? `v${info.version}` : "a new version";
+  const opts = {
+    type: "info",
+    title: "Update Ready",
+    message: `CodeLo ${versionLabel} has been downloaded.`,
+    detail:
+      "Restart CodeLo now to install the update, or choose Later to install it automatically when you close the app. Avoid restarting during an active exam session.",
+    buttons: ["Restart & Install Now", "Later"],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  };
+  try {
+    const result =
+      win && !win.isDestroyed()
+        ? await dialog.showMessageBox(win, opts)
+        : await dialog.showMessageBox(opts);
+    if (result.response === 0) {
+      autoUpdater.quitAndInstall();
+    }
+  } catch (err) {
+    console.error("Failed to show update confirmation dialog:", err);
+  } finally {
+    updatePromptOpen = false;
+  }
 });
 
 autoUpdater.on("checking-for-update", () => {
@@ -488,8 +514,6 @@ ipcMain.handle(
     const ipOnly = host.split(":")[0].replace(/\./g, "\\.");
     const port = host.split(":")[1];
 
-    const browserExamKey = crypto.randomBytes(32).toString("hex");
-
     const config = {
       originatorVersion: "SEB_Win_3.5.0",
       startURL: link,
@@ -543,8 +567,7 @@ ipcMain.handle(
       newBrowserWindowAllowAddressBar: false,
       allowPreferencesWindow: false,
 
-      // Browser Exam Key
-      browserExamKey,
+      // Config & Browser Exam Key headers
       sendBrowserExamKey: true,
 
       // Don't clear browser session
@@ -556,6 +579,7 @@ ipcMain.handle(
     };
 
     const xml = plist.build(config);
+    const configKey = computeSebConfigKey(config);
 
     const safeName = sessionName.replace(/[<>:"/\\|?*]/g, "_");
     const dir = path.join(submissionsFolder, safeName);
@@ -568,8 +592,8 @@ ipcMain.handle(
       fs.writeFileSync(filePath, xml);
     }
 
-    setBrowserExamKey(browserExamKey);
+    setBrowserExamKey(configKey);
 
-    return { filePath, browserExamKey };
+    return { filePath, browserExamKey: configKey, configKey };
   },
 );
