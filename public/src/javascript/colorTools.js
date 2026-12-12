@@ -649,7 +649,7 @@
     return { list, from, to };
   }
 
-  function attachColorTools(cm, getAutocompleteEnabled) {
+  function attachColorTools(cm, getAutocompleteEnabled, shouldOfferHexHint) {
     cm.on("change", () => scheduleColorScan(cm));
     scheduleColorScan(cm);
 
@@ -662,6 +662,9 @@
       const cur = instance.getCursor();
       const before = (instance.getLine(cur.line) || "").slice(0, cur.ch);
       if (/#[0-9a-zA-Z]*$/.test(before)) {
+        if (typeof shouldOfferHexHint === "function" && !shouldOfferHexHint(instance)) {
+          return;
+        }
         const hints = getHexColorHints(instance);
         if (hints && hints.list.length > 0) {
           instance.showHint({

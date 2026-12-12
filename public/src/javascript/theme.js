@@ -39,4 +39,7 @@ window.addEventListener("beforeunload", (event) => {
 
 function SetTheme(theme) {
   themeLinkPage.href = `./src/styling/themes/${theme}/${theme}.css`;
+  if (typeof ApplyMonacoTheme === "function") {
+    ApplyMonacoTheme(theme);
+  }
 }

@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld("api", {
   listRetryRequests: () => ipcRenderer.invoke("list-retry-requests"),
   resolveRetryRequest: (payload) =>
     ipcRenderer.invoke("resolve-retry-request", payload),
+  listSebLogs: () => ipcRenderer.invoke("list-seb-logs"),
+  dismissSebLog: (payload) => ipcRenderer.invoke("dismiss-seb-log", payload),
 });
 
 contextBridge.exposeInMainWorld("win", {

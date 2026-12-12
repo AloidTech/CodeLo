@@ -242,6 +242,64 @@
           </button>
         </div>
       </div>
+
+      <!-- SEB Crash Log Details Modal -->
+      <div class="overlay-div modal-card modal-card-wide" id="seb-log-modal">
+        <div class="modal-header modal-header-split">
+          <div class="modal-header-left">
+            <div class="modal-icon modal-icon-danger">
+              <i class="ti ti-bug"></i>
+            </div>
+            <div>
+              <h3 id="seb-log-modal-title">SEB Crash Report</h3>
+              <p id="seb-log-modal-subtitle"></p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="win-btn"
+            onclick="CloseSebLogModal()"
+            aria-label="Close"
+          >
+            <i class="ti ti-x"></i>
+          </button>
+        </div>
+
+        <div class="seb-log-modal-body">
+          <div class="seb-modal-diag-box" id="seb-modal-diag-box">
+            <div class="seb-modal-diag-summary" id="seb-modal-diag-summary"></div>
+            <div class="seb-modal-offending" id="seb-modal-offending"></div>
+            <div class="seb-modal-diag-exp" id="seb-modal-diag-exp"></div>
+            <ol class="seb-modal-diag-steps" id="seb-modal-diag-steps"></ol>
+          </div>
+
+          <div class="seb-log-meta-strip" id="seb-log-meta-strip"></div>
+
+          <div class="seb-log-raw-header">
+            <div class="seb-log-file-tabs" id="seb-log-file-tabs"></div>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              id="seb-copy-raw-btn"
+              onclick="CopyRawSebLog()"
+            >
+              <i class="ti ti-copy"></i> Copy raw log
+            </button>
+          </div>
+
+          <pre class="seb-log-pre" id="seb-log-raw-pre"></pre>
+        </div>
+
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            onclick="CloseSebLogModal()"
+          >
+            Close
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="app-shell">
@@ -370,7 +428,8 @@
                     )
                   "
                   id="reset-exam-btn"
-                  title="Clear fields for a new exam"
+                  title="Available after a session has started and ended"
+                  disabled
                 >
                   <i class="ti ti-refresh"></i>
                   New Exam
@@ -1133,6 +1192,38 @@
                     </button>
                   </div>
                 </div>
+                <div class="link-bar link-bar-secondary">
+                  <div class="link-bar-header">
+                    <div class="row-icon row-icon-amber">
+                      <i class="ti ti-lifebuoy"></i>
+                    </div>
+                    <div class="row-info">
+                      <div class="row-title">SEB Crash Help URL</div>
+                      <div class="row-desc">
+                        Students whose SEB crashes can open this in any browser
+                        to diagnose the error and send logs here
+                      </div>
+                    </div>
+                  </div>
+                  <div class="link-pill-group">
+                    <span
+                      onmouseup="CopyLink(this)"
+                      id="seb-help-link"
+                      class="highlighted mono-pill"
+                      title="Click to copy"
+                    ></span>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      onclick="
+                        CopyLink(document.getElementById('seb-help-link'))
+                      "
+                    >
+                      <i class="ti ti-copy"></i>
+                      Copy
+                    </button>
+                  </div>
+                </div>
                 <div class="network-notice-bar">
                   <span class="network-name-pill">
                     <i class="ti ti-wifi"></i>
@@ -1188,6 +1279,26 @@
                   </span>
                 </div>
                 <div id="retry-requests-list"></div>
+              </section>
+
+              <!-- SEB Crash Reports Card (visible when students submit SEB logs) -->
+              <section
+                class="card card-seb-logs"
+                id="seb-logs-card"
+                style="display: none"
+              >
+                <div class="card-header">
+                  <div>
+                    <h2>SEB error reports</h2>
+                    <p class="card-subtitle">
+                      Crash logs sent by students with automatic cause analysis
+                    </p>
+                  </div>
+                  <span class="badge badge-danger" id="seb-logs-count">
+                    0 reports
+                  </span>
+                </div>
+                <div id="seb-logs-list"></div>
               </section>
 
               <!-- Submissions Card -->

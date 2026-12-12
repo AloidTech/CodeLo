@@ -11,6 +11,7 @@ refreshSubmissionListBtn.addEventListener("click", () => {
   LoadSubmissionList();
   LoadSwitchRequests();
   LoadRetryRequests();
+  LoadSebLogs(true);
 });
 
 function StartLiveMonitoring() {
@@ -18,10 +19,12 @@ function StartLiveMonitoring() {
   LoadSubmissionList();
   LoadSwitchRequests();
   LoadRetryRequests();
+  LoadSebLogs(true);
   livePollInterval = setInterval(() => {
     LoadSubmissionList();
     LoadSwitchRequests();
     LoadRetryRequests();
+    LoadSebLogs();
   }, 2500);
 }
 
@@ -375,6 +378,298 @@ async function LoadRetryRequests() {
     );
 
     actions.append(approveBtn, denyBtn);
+    row.append(info, actions);
+    listEl.appendChild(row);
+  }
+}
+
+const SEB_CATEGORY_LABELS = {
+  cursor: "Cursor",
+  prohibited_app: "Blocked App",
+  display: "Display",
+  remote_session: "Remote Session",
+  vm: "Virtual Machine",
+  ease_of_access: "Accessibility",
+  version: "Version",
+  service: "SEB Service",
+  network: "Network",
+  password: "Password",
+  unknown: "Unexpected Error",
+  healthy: "No Error",
+};
+
+let lastSebLogsSignature = null;
+let activeSebModalReport = null;
+let activeSebModalFileIdx = 0;
+
+function RenderSebModalFile() {
+  const preEl = document.getElementById("seb-log-raw-pre");
+  const tabsEl = document.getElementById("seb-log-file-tabs");
+  if (!preEl || !tabsEl || !activeSebModalReport) return;
+
+  const files = Array.isArray(activeSebModalReport.rawLogs)
+    ? activeSebModalReport.rawLogs
+    : [];
+  if (files.length === 0) {
+    tabsEl.innerHTML = "";
+    preEl.textContent = "No raw log text stored.";
+    return;
+  }
+
+  if (activeSebModalFileIdx >= files.length) {
+    activeSebModalFileIdx = 0;
+  }
+
+  tabsEl.innerHTML = "";
+  files.forEach((f, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `seb-log-file-tab${idx === activeSebModalFileIdx ? " active" : ""}`;
+    btn.textContent = f.fileName || `Log ${idx + 1}`;
+    btn.addEventListener("click", () => {
+      activeSebModalFileIdx = idx;
+      RenderSebModalFile();
+    });
+    tabsEl.appendChild(btn);
+  });
+
+  preEl.textContent = files[activeSebModalFileIdx]?.content || "";
+}
+
+function OpenSebLogModal(report) {
+  if (!report) return;
+  activeSebModalReport = report;
+  activeSebModalFileIdx = 0;
+
+  const titleEl = document.getElementById("seb-log-modal-title");
+  const subEl = document.getElementById("seb-log-modal-subtitle");
+  const summaryEl = document.getElementById("seb-modal-diag-summary");
+  const offendingEl = document.getElementById("seb-modal-offending");
+  const expEl = document.getElementById("seb-modal-diag-exp");
+  const stepsEl = document.getElementById("seb-modal-diag-steps");
+  const metaEl = document.getElementById("seb-log-meta-strip");
+
+  const diag = report.diagnosis || {};
+  const meta = diag.metadata || {};
+
+  if (titleEl) {
+    titleEl.textContent = `SEB Crash Report — ${report.studentName || "Unknown"}`;
+  }
+  if (subEl) {
+    const parts = [
+      report.computerName && report.computerName !== report.studentName
+        ? `PC: ${report.computerName}`
+        : null,
+      report.ip ? `IP: ${report.ip}` : null,
+      report.submittedAt ? `Sent at ${FormatUploadTime(report.submittedAt)}` : null,
+    ].filter(Boolean);
+    subEl.textContent = parts.join(" • ");
+  }
+
+  if (summaryEl) {
+    const catLabel = SEB_CATEGORY_LABELS[diag.category] || "SEB Error";
+    summaryEl.innerHTML = `<span class="badge ${diag.severity === "error" ? "badge-danger" : diag.severity === "warning" ? "badge-warn" : "badge-neutral"}">${EscapeHtml(catLabel)}</span><span>${EscapeHtml(diag.summary || "SEB Error")}</span>`;
+  }
+
+  if (offendingEl) {
+    offendingEl.innerHTML = "";
+    const offending = Array.isArray(diag.offendingItems) ? diag.offendingItems : [];
+    if (offending.length > 0) {
+      offendingEl.style.display = "flex";
+      for (const item of offending) {
+        const pill = document.createElement("span");
+        pill.className = "seb-offending-pill";
+        pill.textContent = item;
+        offendingEl.appendChild(pill);
+      }
+    } else {
+      offendingEl.style.display = "none";
+    }
+  }
+
+  if (expEl) {
+    expEl.textContent = diag.explanation || "";
+  }
+
+  if (stepsEl) {
+    stepsEl.innerHTML = "";
+    for (const step of Array.isArray(diag.steps) ? diag.steps : []) {
+      const li = document.createElement("li");
+      li.textContent = step;
+      stepsEl.appendChild(li);
+    }
+  }
+
+  if (metaEl) {
+    metaEl.innerHTML = "";
+    const pills = [
+      meta.sebVersion ? `SEB ${meta.sebVersion}` : null,
+      meta.os || null,
+      meta.configFile ? `Config: ${meta.configFile}` : null,
+    ].filter(Boolean);
+    if (pills.length > 0) {
+      metaEl.style.display = "flex";
+      for (const p of pills) {
+        const span = document.createElement("span");
+        span.className = "device-pill";
+        span.textContent = p;
+        metaEl.appendChild(span);
+      }
+    } else {
+      metaEl.style.display = "none";
+    }
+  }
+
+  RenderSebModalFile();
+  OpenOverlayDiv("seb-log-modal");
+}
+
+function CloseSebLogModal() {
+  activeSebModalReport = null;
+  CloseOverlay("seb-log-modal");
+}
+
+async function CopyRawSebLog() {
+  if (!activeSebModalReport) return;
+  const files = Array.isArray(activeSebModalReport.rawLogs)
+    ? activeSebModalReport.rawLogs
+    : [];
+  const text = files[activeSebModalFileIdx]?.content || "";
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    AlertMsg("Copied raw SEB log to clipboard");
+  } catch {
+    AlertMsg("Could not copy raw log");
+  }
+}
+
+async function DismissSebLog(reportId, studentName) {
+  const res = await window.api.dismissSebLog({ reportId });
+  if (res && res.ok) {
+    AlertMsg(`Dismissed SEB report from ${studentName || "student"}`);
+  }
+  LoadSebLogs(true);
+}
+
+async function LoadSebLogs(force = false) {
+  const card = document.getElementById("seb-logs-card");
+  const listEl = document.getElementById("seb-logs-list");
+  const countEl = document.getElementById("seb-logs-count");
+  if (!card || !listEl || !countEl || !window.api.listSebLogs) return;
+
+  const reports = (await window.api.listSebLogs()) || [];
+  const signature = reports.map((r) => r.id).join(",");
+  if (!force && signature === lastSebLogsSignature) {
+    return;
+  }
+  lastSebLogsSignature = signature;
+
+  if (reports.length === 0) {
+    card.style.display = "none";
+    listEl.innerHTML = "";
+    return;
+  }
+
+  card.style.display = "block";
+  countEl.textContent = `${reports.length} ${reports.length === 1 ? "report" : "reports"}`;
+  listEl.innerHTML = "";
+
+  for (const report of reports) {
+    const diag = report.diagnosis || {};
+    const row = document.createElement("div");
+    row.className = "seb-log-row";
+
+    const info = document.createElement("div");
+    info.className = "switch-request-info";
+
+    const topLine = document.createElement("div");
+    topLine.className = "switch-request-names";
+
+    const studentWrap = document.createElement("div");
+    studentWrap.className = "student-cell";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "switch-from-name";
+    nameEl.textContent = report.studentName || "Unknown Student";
+
+    const devBadge = document.createElement("span");
+    devBadge.className = "device-pill";
+    devBadge.innerHTML = `<i class="ti ${GetDeviceIconClass(report.deviceType)}"></i>${EscapeHtml(report.deviceType || "PC")}`;
+
+    studentWrap.append(nameEl, devBadge);
+    AttachTooltip(studentWrap, {
+      name: report.studentName || "Unknown Student",
+      deviceType: report.deviceType,
+      ip: report.ip,
+      shortId: report.shortId,
+      os: report.sebOs || report.os,
+      browser: report.browser,
+      sharedWith: [],
+    });
+
+    topLine.appendChild(studentWrap);
+
+    if (
+      report.computerName &&
+      report.computerName.toLowerCase() !==
+        String(report.studentName || "").toLowerCase()
+    ) {
+      const pcTag = document.createElement("span");
+      pcTag.className = "device-pill";
+      pcTag.textContent = report.computerName;
+      topLine.appendChild(pcTag);
+    }
+
+    const catBadge = document.createElement("span");
+    const catLabel = SEB_CATEGORY_LABELS[diag.category] || "Error";
+    catBadge.className = `badge ${diag.severity === "error" ? "badge-danger" : diag.severity === "warning" ? "badge-warn" : "badge-neutral"}`;
+    catBadge.textContent = catLabel;
+    topLine.appendChild(catBadge);
+
+    const offending = Array.isArray(diag.offendingItems)
+      ? diag.offendingItems.slice(0, 3)
+      : [];
+    for (const item of offending) {
+      const pill = document.createElement("span");
+      pill.className = "seb-offending-pill";
+      pill.textContent = item;
+      topLine.appendChild(pill);
+    }
+
+    const diagLine = document.createElement("div");
+    diagLine.className = "seb-log-diagnosis";
+    diagLine.textContent = diag.summary || "SEB startup error reported";
+
+    const metaLine = document.createElement("div");
+    metaLine.className = "switch-request-meta";
+    const metaParts = [
+      report.sebVersion ? `SEB ${report.sebVersion}` : null,
+      Array.isArray(report.fileNames) ? report.fileNames.join(", ") : null,
+      FormatUploadTime(report.submittedAt),
+    ].filter(Boolean);
+    metaLine.textContent = metaParts.join(" • ");
+
+    info.append(topLine, diagLine, metaLine);
+
+    const actions = document.createElement("div");
+    actions.className = "switch-request-actions";
+
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "btn btn-secondary btn-sm";
+    viewBtn.innerHTML = `<i class="ti ti-file-text"></i> View log`;
+    viewBtn.addEventListener("click", () => OpenSebLogModal(report));
+
+    const dismissBtn = document.createElement("button");
+    dismissBtn.type = "button";
+    dismissBtn.className = "btn btn-secondary btn-sm";
+    dismissBtn.innerHTML = `<i class="ti ti-x"></i> Dismiss`;
+    dismissBtn.addEventListener("click", () =>
+      DismissSebLog(report.id, report.studentName),
+    );
+
+    actions.append(viewBtn, dismissBtn);
     row.append(info, actions);
     listEl.appendChild(row);
   }

@@ -13,6 +13,8 @@ const {
   getRetryRequests,
   resolveRetryRequest,
   getDeviceMetadataForSession,
+  getSebLogReports,
+  dismissSebLogReport,
 } = require("./server");
 const { execFile } = require("child_process");
 const os = require("os");
@@ -319,6 +321,14 @@ ipcMain.handle("resolve-retry-request", (event, { requestId, approve }) => {
   return resolveRetryRequest(requestId, Boolean(approve));
 });
 
+ipcMain.handle("list-seb-logs", () => {
+  return getSebLogReports();
+});
+
+ipcMain.handle("dismiss-seb-log", (event, { reportId }) => {
+  return dismissSebLogReport(reportId);
+});
+
 ipcMain.handle("list-submissions", () => {
   const settings = getSettings();
   if (!settings || !settings.submissionsFolder || !settings.sessionName) {
@@ -337,19 +347,29 @@ ipcMain.handle("list-submissions", () => {
 
   const people = fs
     .readdirSync(sessionDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory());
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("_"));
 
   const submissions = people.map((person) => {
     const personDir = path.join(sessionDir, person.name);
-    const files = fs
-      .readdirSync(personDir)
-      .filter((file) => file.endsWith(".html"));
+    const entries = fs.readdirSync(personDir, { withFileTypes: true });
 
+    let count = 0;
     let lastUpload = 0;
-    for (const file of files) {
-      const { mtimeMs } = fs.statSync(path.join(personDir, file));
-      if (mtimeMs > lastUpload) {
-        lastUpload = mtimeMs;
+
+    for (const entry of entries) {
+      const fullPath = path.join(personDir, entry.name);
+      if (entry.isFile() && entry.name.endsWith(".html")) {
+        count++;
+        const { mtimeMs } = fs.statSync(fullPath);
+        if (mtimeMs > lastUpload) lastUpload = mtimeMs;
+      } else if (entry.isDirectory()) {
+        count++;
+        let dirMtime = fs.statSync(fullPath).mtimeMs;
+        for (const child of fs.readdirSync(fullPath)) {
+          const { mtimeMs } = fs.statSync(path.join(fullPath, child));
+          if (mtimeMs > dirMtime) dirMtime = mtimeMs;
+        }
+        if (dirMtime > lastUpload) lastUpload = dirMtime;
       }
     }
 
@@ -375,7 +395,7 @@ ipcMain.handle("list-submissions", () => {
     return {
       name: displayName,
       folderName: person.name,
-      count: files.length,
+      count,
       lastUpload,
       deviceType: meta?.deviceType || "PC",
       ip: meta?.ip || "Unknown",
@@ -391,7 +411,10 @@ ipcMain.handle("list-submissions", () => {
 });
 
 app.whenReady().then(async () => {
-  serverInfo = await startServer(Number(process.env.CODELO_PORT) || 3000);
+  const assetsDir = path.join(app.getPath("userData"), "assets");
+  serverInfo = await startServer(Number(process.env.CODELO_PORT) || 3000, {
+    assetsDir,
+  });
   createWindow();
   autoUpdater.checkForUpdatesAndNotify();
 });
@@ -527,6 +550,9 @@ ipcMain.handle(
       // Don't clear browser session
       examSessionClearCookiesOnStart: false,
       examSessionClearCookiesOnEnd: false,
+
+      // Allow custom Windows cursors (prevents SEB SystemSentinel abort on custom cursor packs)
+      enableCursorVerification: false,
     };
 
     const xml = plist.build(config);

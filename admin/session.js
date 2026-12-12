@@ -477,6 +477,10 @@ function UpdateLiveNetworkDisplay(net) {
   if (sessionLinkEl) {
     sessionLinkEl.textContent = `http://${net.ip}:${net.port}/editor.html`;
   }
+  const sebHelpLinkEl = document.getElementById("seb-help-link");
+  if (sebHelpLinkEl) {
+    sebHelpLinkEl.textContent = `http://${net.ip}:${net.port}/seb-help`;
+  }
   const netNameEl = document.getElementById("live-network-name");
   if (netNameEl) {
     netNameEl.textContent = net.networkName || "Local Network";
@@ -584,5 +588,14 @@ async function EndSession() {
   if (switchCard) switchCard.style.display = "none";
   const retryCard = document.getElementById("retry-requests-card");
   if (retryCard) retryCard.style.display = "none";
+  const sebLogsCard = document.getElementById("seb-logs-card");
+  if (sebLogsCard) sebLogsCard.style.display = "none";
+  const sebLogsList = document.getElementById("seb-logs-list");
+  if (sebLogsList) sebLogsList.innerHTML = "";
   sebLinkField.style.display = "none";
+  const resetBtn = document.getElementById("reset-exam-btn");
+  if (resetBtn) {
+    resetBtn.disabled = false;
+    resetBtn.title = "Clear fields for a new exam";
+  }
 }

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CodeLo — Safe Exam Browser Troubleshooter</title>
+    <link rel="stylesheet" href="/vendor/tabler-icons/tabler-icons.min.css" />
+    <link
+      rel="stylesheet"
+      href="/vendor/fonts/jetbrains-mono/jetbrains-mono.css"
+    />
+    <link rel="stylesheet" href="/src/styling/seb-help.css" />
+  </head>
+  <body>
+    <main class="help-shell">
+      <header class="help-header">
+        <div class="brand-row">
+          <div class="brand-badge">
+            <i class="ti ti-lifebuoy"></i>
+          </div>
+          <div>
+            <h1>Safe Exam Browser Troubleshooter</h1>
+            <p class="subtitle">
+              Upload your SEB log files to see a plain-English explanation of
+              what caused the crash or block — and automatically send a copy to
+              your exam host.
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <!-- Where to find SEB logs -->
+      <section class="card guide-card">
+        <div class="card-header">
+          <div class="header-icon header-icon-blue">
+            <i class="ti ti-folder-search"></i>
+          </div>
+          <div>
+            <h2>Where to find your SEB log files</h2>
+            <p>
+              SEB logs are plain-text diagnostic files. Pick the newest
+              <code>*_Runtime.log</code> (and <code>*_Client.log</code> if
+              shown).
+            </p>
+          </div>
+        </div>
+        <div class="os-paths-grid">
+          <div class="os-path-box">
+            <div class="os-path-top">
+              <span class="os-label">
+                <i class="ti ti-brand-windows"></i> Windows
+              </span>
+              <span class="os-hint">Press <kbd>Win</kbd> + <kbd>R</kbd>, paste &amp; Enter</span>
+            </div>
+            <div class="copy-path-row">
+              <code id="win-log-path">%LOCALAPPDATA%\SafeExamBrowser\Logs</code>
+              <button
+                type="button"
+                class="btn btn-secondary btn-xs copy-path-btn"
+                data-copy-target="win-log-path"
+              >
+                <i class="ti ti-copy"></i> Copy
+              </button>
+            </div>
+          </div>
+
+          <div class="os-path-box">
+            <div class="os-path-top">
+              <span class="os-label">
+                <i class="ti ti-brand-apple"></i> macOS
+              </span>
+              <span class="os-hint">Finder → <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd></span>
+            </div>
+            <div class="copy-path-row">
+              <code id="mac-log-path">~/Library/Logs/Safe Exam Browser</code>
+              <button
+                type="button"
+                class="btn btn-secondary btn-xs copy-path-btn"
+                data-copy-target="mac-log-path"
+              >
+                <i class="ti ti-copy"></i> Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Upload / Paste Card -->
+      <section class="card upload-card" id="upload-card">
+        <div class="form-group">
+          <label for="student-name-input">
+            Your Name <span class="label-opt">(optional — uses PC name if blank)</span>
+          </label>
+          <input
+            type="text"
+            id="student-name-input"
+            class="text-input"
+            placeholder="e.g. Adriel"
+            autocomplete="name"
+          />
+        </div>
+
+        <div class="form-group">
+          <label>SEB Log File(s)</label>
+          <div
+            id="log-dropzone"
+            class="dropzone"
+            tabindex="0"
+            role="button"
+            aria-label="Choose or drop SEB log files"
+          >
+            <input
+              type="file"
+              id="log-file-input"
+              multiple
+              accept=".log,.txt"
+              hidden
+            />
+            <div class="dropzone-icon">
+              <i class="ti ti-file-upload"></i>
+            </div>
+            <div class="dropzone-title">
+              Click to choose SEB <code>.log</code> file(s), or drag &amp; drop here
+            </div>
+            <div class="dropzone-sub">
+              You can select both <code>Runtime.log</code> and <code>Client.log</code> together
+            </div>
+          </div>
+          <div id="selected-files-list" class="files-list" style="display: none"></div>
+        </div>
+
+        <div class="paste-toggle-row">
+          <button type="button" id="toggle-paste-btn" class="link-btn">
+            <i class="ti ti-clipboard-text"></i>
+            Or paste log text directly
+          </button>
+        </div>
+
+        <div id="paste-wrap" class="form-group" style="display: none">
+          <label for="log-paste-input">Pasted SEB Log Text</label>
+          <textarea
+            id="log-paste-input"
+            class="text-area"
+            rows="6"
+            placeholder="Paste the contents of your SEB Runtime.log or Client.log here..."
+          ></textarea>
+        </div>
+
+        <div id="form-error" class="form-error" style="display: none"></div>
+
+        <div class="submit-row">
+          <button type="button" id="analyze-btn" class="btn btn-primary btn-lg">
+            <i class="ti ti-wand"></i>
+            Analyze &amp; Send to Host
+          </button>
+        </div>
+      </section>
+
+      <!-- Diagnosis Card -->
+      <section
+        class="card diagnosis-card"
+        id="diagnosis-card"
+        style="display: none"
+      >
+        <div class="host-sent-banner" id="host-sent-banner">
+          <i class="ti ti-circle-check-filled"></i>
+          <span>
+            <strong>Sent to your exam host</strong> — your host can now see this
+            report on their dashboard.
+          </span>
+          <span class="sent-time" id="sent-time"></span>
+        </div>
+
+        <div class="diag-body">
+          <div class="diag-top">
+            <div class="diag-severity-icon" id="diag-severity-icon">
+              <i class="ti ti-alert-triangle"></i>
+            </div>
+            <div class="diag-heading-wrap">
+              <span class="severity-badge" id="diag-severity-badge">
+                Action Required
+              </span>
+              <h2 id="diag-summary"></h2>
+            </div>
+          </div>
+
+          <div id="diag-offending-wrap" class="offending-wrap" style="display: none">
+            <div class="section-mini-label">Detected Cause / Application</div>
+            <div id="diag-offending" class="offending-pills"></div>
+          </div>
+
+          <div class="diag-section">
+            <div class="section-mini-label">What happened</div>
+            <p id="diag-explanation" class="diag-explanation"></p>
+          </div>
+
+          <div class="diag-section">
+            <div class="section-mini-label">How to fix it</div>
+            <ol id="diag-steps" class="diag-steps"></ol>
+          </div>
+
+          <div id="diag-meta" class="diag-meta-strip" style="display: none"></div>
+
+          <details class="tech-details" id="tech-details" style="display: none">
+            <summary>
+              <i class="ti ti-terminal-2"></i>
+              View technical log lines
+            </summary>
+            <pre id="diag-log-lines" class="log-lines-pre"></pre>
+          </details>
+
+          <div class="diag-footer">
+            <button type="button" id="analyze-another-btn" class="btn btn-secondary">
+              <i class="ti ti-refresh"></i>
+              Analyze another log
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/src/javascript/seb-help.js"></script>
+  </body>
+</html>

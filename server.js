@@ -3,11 +3,13 @@ const os = require("os");
 const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
+let assetsDir = path.join(os.tmpdir(), "codelo-assets");
+
 const asset = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      fs.mkdirSync("assets", { recursive: true });
-      cb(null, "assets/");
+      fs.mkdirSync(assetsDir, { recursive: true });
+      cb(null, assetsDir);
     },
     filename: (req, file, cb) => {
       cb(null, req.body.name + path.extname(file.originalname));
@@ -18,8 +20,8 @@ const asset = multer({
 const referenceUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      fs.mkdirSync("assets", { recursive: true });
-      cb(null, "assets/");
+      fs.mkdirSync(assetsDir, { recursive: true });
+      cb(null, assetsDir);
     },
     filename: (req, file, cb) => {
       const idx = req._refUploadIndex || 0;
@@ -38,8 +40,10 @@ let allowedNameMap = new Map();
 let deviceBindings = new Map();
 let switchRequests = new Map();
 let retryRequests = new Map();
+let sebLogReports = [];
 
 const crypto = require("crypto");
+const { analyzeSebLogs } = require("./sebLogAnalyzer");
 
 const SEB_PROTECTED_PATHS = new Set([
   "/editor.html",
@@ -243,6 +247,21 @@ function getSafeSubmissionLabel(label) {
     .slice(0, 48);
 }
 
+function formatSubmissionTimestamp(date = new Date()) {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  const rawHours = date.getHours();
+  const period = rawHours >= 12 ? "pm" : "am";
+  const hours12 = rawHours % 12 || 12;
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${day}-${month}-${year}_${hours12}-${minutes} ${period}`;
+}
+
+function buildSeparateIndexHtml(rawHtml) {
+  return String(rawHtml || "");
+}
+
 function getStudentSubmissionFiles(personName) {
   if (!settings || !settings.submissionsFolder || !settings.sessionName) {
     return [];
@@ -266,19 +285,37 @@ function getStudentSubmissionFiles(personName) {
     }
   }
 
-  const files = fs
-    .readdirSync(personDir)
-    .filter((f) => f.endsWith(".html"))
-    .map((file) => {
-      const fullPath = path.join(personDir, file);
+  const entries = fs.readdirSync(personDir, { withFileTypes: true });
+  const files = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(personDir, entry.name);
+    if (entry.isFile() && entry.name.endsWith(".html")) {
       const stat = fs.statSync(fullPath);
-      return {
-        file,
+      files.push({
+        file: entry.name,
         fullPath,
+        isFolder: false,
         mtimeMs: stat.mtimeMs,
-        label: labelByFile.get(file) || file.replace(/\.html$/i, ""),
-      };
-    });
+        label: labelByFile.get(entry.name) || entry.name.replace(/\.html$/i, ""),
+      });
+    } else if (entry.isDirectory()) {
+      let mtimeMs = fs.statSync(fullPath).mtimeMs;
+      for (const child of fs.readdirSync(fullPath)) {
+        const childStat = fs.statSync(path.join(fullPath, child));
+        if (childStat.mtimeMs > mtimeMs) {
+          mtimeMs = childStat.mtimeMs;
+        }
+      }
+      files.push({
+        file: entry.name,
+        fullPath,
+        isFolder: true,
+        mtimeMs,
+        label: labelByFile.get(entry.name) || entry.name,
+      });
+    }
+  }
 
   files.sort((a, b) => b.mtimeMs - a.mtimeMs);
   return files;
@@ -331,12 +368,157 @@ function getLocalIP() {
   return "localhost";
 }
 
-function startServer(port = 3000) {
+function startServer(port = 3000, options = {}) {
+  if (options && options.assetsDir) {
+    assetsDir = options.assetsDir;
+  }
+  fs.mkdirSync(assetsDir, { recursive: true });
+
   const app = express();
 
   app.use(verifySebKey);
   app.use(express.static(path.join(__dirname, "public")));
-  app.use(express.json());
+  const unpackedRoot = __dirname.includes("app.asar")
+    ? __dirname.replace("app.asar", "app.asar.unpacked")
+    : __dirname;
+  app.use(
+    "/vendor/monaco/vs",
+    express.static(
+      path.join(unpackedRoot, "node_modules", "monaco-editor", "min", "vs"),
+    ),
+  );
+  app.use(
+    "/vendor/emmet",
+    express.static(
+      path.join(unpackedRoot, "node_modules", "emmet-monaco-es", "dist"),
+    ),
+  );
+  app.use(express.json({ limit: "6mb" }));
+
+  app.get("/seb-help", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "seb-help.html"));
+  });
+
+  app.post("/seb-logs/report", (req, res) => {
+    const rawStudentName = String(req.body?.studentName || "")
+      .trim()
+      .replace(/\s+/g, " ");
+    const inputFiles = Array.isArray(req.body?.files) ? req.body.files : [];
+
+    let normalizedFiles = [];
+    for (let i = 0; i < inputFiles.length && normalizedFiles.length < 10; i++) {
+      const f = inputFiles[i];
+      const content = String(f?.content || "").slice(0, 2 * 1024 * 1024);
+      if (!content.trim()) continue;
+      const fileName =
+        path.basename(String(f?.fileName || `Runtime_${i + 1}.log`).trim()) ||
+        `Runtime_${i + 1}.log`;
+      normalizedFiles.push({ fileName, content });
+    }
+
+    if (normalizedFiles.length === 0 && typeof req.body?.logText === "string") {
+      const content = req.body.logText.slice(0, 2 * 1024 * 1024);
+      if (content.trim()) {
+        const fileName =
+          path.basename(String(req.body?.fileName || "pasted_Runtime.log").trim()) ||
+          "pasted_Runtime.log";
+        normalizedFiles.push({ fileName, content });
+      }
+    }
+
+    if (normalizedFiles.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "Please select at least one non-empty SEB log file or paste log text.",
+      });
+    }
+
+    const diagnosis = analyzeSebLogs(normalizedFiles);
+    const { shortId } = getOrCreateDeviceToken(req, res);
+    const ip = getClientIp(req);
+    const deviceInfo = parseDeviceInfo(req);
+
+    const displayName =
+      rawStudentName || diagnosis.metadata.computerName || "Unknown Student";
+
+    const logsDir =
+      settings && settings.submissionsFolder && settings.sessionName
+        ? path.join(settings.submissionsFolder, settings.sessionName, "_seb_logs")
+        : path.join(assetsDir, "seb-logs");
+
+    const reportId = crypto.randomUUID();
+    const submittedAt = Date.now();
+    const safePrefix = `${submittedAt}_${(getSafeStudentName(displayName) || "student").replace(/\s+/g, "_")}`;
+
+    try {
+      fs.mkdirSync(logsDir, { recursive: true });
+      for (const f of normalizedFiles) {
+        const safeFileName =
+          f.fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "seb.log";
+        fs.writeFileSync(
+          path.join(logsDir, `${safePrefix}_${safeFileName}`),
+          f.content,
+          "utf8",
+        );
+      }
+      fs.writeFileSync(
+        path.join(logsDir, `${safePrefix}_diagnosis.json`),
+        JSON.stringify(
+          {
+            id: reportId,
+            studentName: displayName,
+            ip,
+            shortId,
+            deviceType: deviceInfo.deviceType,
+            os: deviceInfo.os,
+            browser: deviceInfo.browser,
+            submittedAt,
+            fileNames: normalizedFiles.map((f) => f.fileName),
+            diagnosis,
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+    } catch (err) {
+      console.error("Failed to save SEB log files to disk:", err);
+    }
+
+    const report = {
+      id: reportId,
+      studentName: displayName,
+      computerName: diagnosis.metadata.computerName || "",
+      sebVersion: diagnosis.metadata.sebVersion || "",
+      sebOs: diagnosis.metadata.os || "",
+      ip,
+      shortId,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      fileNames: normalizedFiles.map((f) => f.fileName),
+      diagnosis,
+      rawLogs: normalizedFiles.map((f) => ({
+        fileName: f.fileName,
+        content: f.content.slice(0, 120000),
+      })),
+      savedDir: logsDir,
+      submittedAt,
+      dismissed: false,
+    };
+
+    sebLogReports.unshift(report);
+    if (sebLogReports.length > 100) {
+      sebLogReports.length = 100;
+    }
+
+    return res.json({
+      ok: true,
+      reportId: report.id,
+      diagnosis,
+      hostNotified: true,
+    });
+  });
 
   app.get("/settings", (req, res) => {
     if (!settings) {
@@ -692,8 +874,8 @@ function startServer(port = 3000) {
   });
 
   app.get("/templates", (req, res) => {
-    const file = path.join(__dirname, "templates", "Template.html");
-    if (!fs.existsSync(file)) return res.status(404).json({ code: null });
+    const file = path.join(assetsDir, "Template.html");
+    if (!fs.existsSync(file)) return res.json({ code: null });
 
     const code = fs.readFileSync(file, "utf8");
     res.json({ code });
@@ -701,8 +883,8 @@ function startServer(port = 3000) {
 
   app.post("/upload-template", (req, res) => {
     const { code } = req.body;
-    fs.mkdirSync("assets/Template.html", { recursive: true });
-    fs.writeFileSync(`assets/Template.html`, code);
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.writeFileSync(path.join(assetsDir, "Template.html"), String(code || ""));
     res.json({ response: true });
   });
 
@@ -713,10 +895,10 @@ function startServer(port = 3000) {
   app.post(
     "/upload-assets",
     (req, res, next) => {
-      fs.mkdirSync("assets", { recursive: true });
-      for (const file of fs.readdirSync("assets")) {
+      fs.mkdirSync(assetsDir, { recursive: true });
+      for (const file of fs.readdirSync(assetsDir)) {
         if (file.startsWith("refrenceImg")) {
-          fs.rmSync(path.join("assets", file), { force: true });
+          fs.rmSync(path.join(assetsDir, file), { force: true });
         }
       }
       req._refUploadIndex = 0;
@@ -729,16 +911,19 @@ function startServer(port = 3000) {
     },
   );
 
-  app.use("/assets", express.static("assets"));
+  app.use("/assets", express.static(assetsDir));
 
   app.post("/submit", (req, res) => {
     if (!sessionActive || !settings) {
       return res.status(403).json({ error: "No active session" });
     }
 
-    const { html, personName, submissionName } = req.body;
+    const { html, css, js, mode, personName, submissionName } = req.body;
 
-    if (!personName || !html) {
+    if (
+      !personName ||
+      (typeof html !== "string" && typeof css !== "string" && typeof js !== "string")
+    ) {
       return res.status(400).json({ error: "Missing name or work" });
     }
 
@@ -802,13 +987,13 @@ function startServer(port = 3000) {
     });
 
     const safeName = getSafeStudentName(canonicalName);
-    const submittedAt = new Date().toISOString();
-    const stamp = submittedAt.replace(/:/g, "-");
+    const now = new Date();
+    const submittedAt = now.toISOString();
+    const stamp = formatSubmissionTimestamp(now);
     const newCount = existingFiles.length + 1;
     const rawLabel = String(submissionName || "").trim();
     const displayLabel = rawLabel || `Submission ${newCount}`;
     const safeLabel = getSafeSubmissionLabel(rawLabel);
-    const fileName = safeLabel ? `${safeLabel}__${stamp}.html` : `${stamp}.html`;
     const personDir = path.join(
       settings.submissionsFolder,
       settings.sessionName,
@@ -816,13 +1001,42 @@ function startServer(port = 3000) {
     );
 
     fs.mkdirSync(personDir, { recursive: true });
-    fs.writeFileSync(path.join(personDir, fileName), html);
+
+    const rawBaseName = safeLabel ? `${safeLabel}_${stamp}` : stamp;
+    let baseName = rawBaseName;
+    let dupIndex = 2;
+    while (
+      fs.existsSync(path.join(personDir, baseName)) ||
+      fs.existsSync(path.join(personDir, `${baseName}.html`))
+    ) {
+      baseName = `${rawBaseName} (${dupIndex})`;
+      dupIndex++;
+    }
+
+    const submissionMode = mode === "separate" ? "separate" : "mixed";
+    let storedRef = `${baseName}.html`;
+
+    if (submissionMode === "separate") {
+      const subDir = path.join(personDir, baseName);
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(subDir, "index.html"),
+        buildSeparateIndexHtml(html || ""),
+      );
+      fs.writeFileSync(path.join(subDir, "style.css"), String(css || ""));
+      fs.writeFileSync(path.join(subDir, "script.js"), String(js || ""));
+      storedRef = baseName;
+    } else {
+      fs.writeFileSync(path.join(personDir, storedRef), String(html || ""));
+    }
 
     appendSubmissionMetadata({
       personName: canonicalName,
       safeName,
       submissionName: displayLabel,
-      file: fileName,
+      file: storedRef,
+      isFolder: submissionMode === "separate",
+      mode: submissionMode,
       submittedAt,
       timestamp: Date.now(),
       ip,
@@ -844,8 +1058,9 @@ function startServer(port = 3000) {
       limitSubmissions,
       limitReached,
       lastSubmission: {
-        file: fileName,
+        file: storedRef,
         label: displayLabel,
+        mode: submissionMode,
         mtimeMs: Date.now(),
       },
     });
@@ -891,6 +1106,23 @@ function endSession() {
   deviceBindings = new Map();
   switchRequests = new Map();
   retryRequests = new Map();
+  sebLogReports = [];
+  try {
+    fs.rmSync(path.join(assetsDir, "Template.html"), { force: true });
+  } catch (err) {}
+}
+
+function getSebLogReports() {
+  return sebLogReports.filter((r) => !r.dismissed);
+}
+
+function dismissSebLogReport(reportId) {
+  const report = sebLogReports.find((r) => r.id === reportId);
+  if (!report) {
+    return { ok: false, error: "Report not found" };
+  }
+  report.dismissed = true;
+  return { ok: true };
 }
 
 function getRetryRequests() {
@@ -915,7 +1147,7 @@ function resolveRetryRequest(requestId, approve) {
     if (files.length > 0) {
       const latest = files[0];
       try {
-        fs.rmSync(latest.fullPath, { force: true });
+        fs.rmSync(latest.fullPath, { recursive: true, force: true });
       } catch (err) {
         console.error("Failed to delete last submission:", err);
       }
@@ -1036,4 +1268,6 @@ module.exports = {
   getRetryRequests,
   resolveRetryRequest,
   getDeviceMetadataForSession,
+  getSebLogReports,
+  dismissSebLogReport,
 };

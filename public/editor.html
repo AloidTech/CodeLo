@@ -2,50 +2,8 @@
 <html>
   <head>
     <link rel="stylesheet" href="./src/styling/style.css" />
-    <link rel="stylesheet" href="./src/styling/codemirror.css" />
     <link rel="stylesheet" href="./vendor/tabler-icons/tabler-icons.min.css" />
     <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css" />
-
-    <!-- ================= CODEMIRROR CORE ================= -->
-    <link rel="stylesheet" href="./vendor/codemirror/codemirror.min.css" />
-    <script src="./vendor/codemirror/codemirror.min.js"></script>
-
-    <!-- ================= MODES ================= -->
-    <script src="./vendor/codemirror/mode/xml/xml.min.js"></script>
-    <script src="./vendor/codemirror/mode/javascript/javascript.min.js"></script>
-    <script src="./vendor/codemirror/mode/css/css.min.js"></script>
-    <script src="./vendor/codemirror/mode/htmlmixed/htmlmixed.min.js"></script>
-
-    <!-- ================= LINT CORE ================= -->
-    <link rel="stylesheet" href="./vendor/codemirror/addon/lint/lint.min.css" />
-    <script src="./vendor/codemirror/addon/lint/lint.min.js"></script>
-
-    <!-- ================= LINTER ENGINES ================= -->
-    <script src="./vendor/jshint/jshint.min.js"></script>
-    <script src="./vendor/csslint/csslint.min.js"></script>
-    <script src="./vendor/htmlhint/htmlhint.min.js"></script>
-
-    <!-- ================= LINT PLUGINS ================= -->
-    <script src="./vendor/codemirror/addon/lint/javascript-lint.min.js"></script>
-    <script src="./vendor/codemirror/addon/lint/css-lint.min.js"></script>
-    <script src="./vendor/codemirror/addon/lint/html-lint.min.js"></script>
-
-    <!-- ================= AUTOCOMPLETE ================= -->
-    <link
-      rel="stylesheet"
-      href="./vendor/codemirror/addon/hint/show-hint.min.css"
-    />
-    <script src="./vendor/codemirror/addon/hint/show-hint.min.js"></script>
-
-    <script src="./vendor/codemirror/addon/hint/xml-hint.min.js"></script>
-    <script src="./vendor/codemirror/addon/hint/html-hint.min.js"></script>
-    <script src="./vendor/codemirror/addon/hint/css-hint.min.js"></script>
-    <script src="./vendor/codemirror/addon/hint/javascript-hint.min.js"></script>
-
-    <!-- ================= UX ================= -->
-    <script src="./vendor/codemirror/addon/edit/closebrackets.min.js"></script>
-    <script src="./vendor/codemirror/addon/edit/closetag.min.js"></script>
-    <script src="./vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
 
     <!-- ================= Prettier ================= -->
     <script src="./vendor/prettier/standalone.js"></script>
@@ -56,7 +14,13 @@
   </head>
 
   <body>
-    <div id="alert">Uploaded succesfully!</div>
+    <div id="alert" role="status" aria-live="polite">
+      <div class="alert-icon" id="alert-icon-wrap"></div>
+      <div class="alert-content">
+        <div id="alert-title">Submission Successful!</div>
+        <div id="alert-sub"></div>
+      </div>
+    </div>
     <div id="overlay">
       <div class="overlay-div" id="session-state">
         <p>Wait for your host to start the session.</p>
@@ -75,17 +39,19 @@
         </div>
         <p id="login-error" class="login-error" style="display: none"></p>
 
-        <button id="set-name-btn" onclick="SetName()">Set Name</button>
+        <button id="set-name-btn" class="modal-btn modal-btn-primary" onclick="SetName()">
+          Set Name
+        </button>
       </div>
 
       <div class="overlay-div" id="switch-request">
         <p id="switch-request-msg"></p>
         <p id="switch-request-status" class="switch-status" style="display: none"></p>
         <div class="field switch-actions">
-          <button id="switch-send-btn" onclick="SendSwitchRequest()">
+          <button id="switch-send-btn" class="modal-btn modal-btn-primary" onclick="SendSwitchRequest()">
             Request Host Approval
           </button>
-          <button id="switch-continue-btn" onclick="ContinueAsBoundName()">
+          <button id="switch-continue-btn" class="modal-btn modal-btn-secondary" onclick="ContinueAsBoundName()">
             Continue as Current Name
           </button>
         </div>
@@ -100,12 +66,11 @@
             type="text"
           />
         </div>
-        <p id="submit-limit-hint" class="submit-hint" style="display: none"></p>
         <div class="field switch-actions">
-          <button id="confirm-submit-btn" onclick="ConfirmSubmitProject()">
+          <button id="confirm-submit-btn" class="modal-btn modal-btn-primary" onclick="ConfirmSubmitProject()">
             Submit
           </button>
-          <button class="close-btn" onclick="CloseOverlay('submit-modal')">
+          <button class="modal-btn modal-btn-secondary close-btn" onclick="CloseOverlay('submit-modal')">
             Cancel
           </button>
         </div>
@@ -115,26 +80,36 @@
         <p id="retry-request-msg"></p>
         <p id="retry-modal-status" class="switch-status" style="display: none"></p>
         <div class="field switch-actions">
-          <button id="retry-send-btn" onclick="SendRetryRequest('modal')">
+          <button id="retry-send-btn" class="modal-btn modal-btn-primary" onclick="SendRetryRequest('modal')">
             Request Retry
           </button>
-          <button id="retry-cancel-btn" onclick="CancelRetryModal()">
+          <button id="retry-cancel-btn" class="modal-btn modal-btn-secondary" onclick="CancelRetryModal()">
             Cancel
           </button>
         </div>
       </div>
 
       <div class="overlay-div" id="limit-reached">
-        <p id="limit-reached-title"></p>
+        <div class="success-badge-icon status-success" id="limit-status-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </div>
+        <h2 id="limit-reached-title" class="success-card-title">
+          Submission Successful!
+        </h2>
         <p class="limit-seb-hint">
-          You may now leave the exam using the <strong>power button</strong> in
-          Safe Exam Browser.
+          Your work has been saved. You may now leave the exam using the
+          <strong>power button</strong> in Safe Exam Browser.
         </p>
         <p id="limit-retry-status" class="switch-status" style="display: none"></p>
         <div class="field switch-actions">
-          <button id="limit-retry-btn" onclick="SendRetryRequest('lockout')">
+          <button id="limit-retry-btn" class="modal-btn modal-btn-secondary" onclick="SendRetryRequest('lockout')">
             Request Retry (Delete Last Submission)
           </button>
+        </div>
+        <div class="limit-card-footer">
+          <span id="limit-reached-counter" class="submission-counter-pill"></span>
         </div>
       </div>
 
@@ -142,13 +117,27 @@
         <p id="prompt-question">
           Are you sure you wanna delete your current project?
         </p>
-        <div class="field">
-          <button id="accept-btn">Yes</button>
-          <button class="close-btn">No</button>
+        <div class="field switch-actions">
+          <button id="accept-btn" class="modal-btn modal-btn-primary">Yes</button>
+          <button class="modal-btn modal-btn-secondary close-btn">No</button>
         </div>
       </div>
     </div>
     <div id="refrence" class="window">
+      <div class="refrence-header">
+        <span class="refrence-title">
+          <i class="ti ti-photo"></i>
+          Reference
+        </span>
+        <button
+          type="button"
+          class="pane-win-btn"
+          onclick="MinimizeRefrence()"
+          title="Minimize Reference"
+        >
+          <i class="ti ti-minus"></i>
+        </button>
+      </div>
       <div id="refrence-stage">
         <img id="refrence-img" src="../assets/refrenceImg.png" alt="Reference" />
       </div>
@@ -168,9 +157,18 @@
         <h1 id="session-time"></h1>
       </div>
 
+      <div id="minimized-dock" class="nav-panel center"></div>
+
       <div class="nav-panel right">
-        <button id="refrence-btn" onclick="ShowRefrence()">
+        <button id="refrence-btn" onclick="ShowRefrence()" title="Toggle Reference">
           <i class="ti ti-eye"></i>
+        </button>
+        <button
+          id="minimize-all-btn"
+          onclick="ToggleMinimizeAll()"
+          title="Minimize All Windows"
+        >
+          <i class="ti ti-arrows-minimize"></i>
         </button>
         <select id="mode-dropdown"></select>
         <select id="layout-dropdown"></select>
@@ -193,10 +191,12 @@
         </button>
         <button
           id="file-upload-btn"
+          class="nav-submit-btn"
           onclick="OpenSubmitModal()"
           title="Submit Work"
         >
           <i class="ti ti-upload"></i>
+          <span>Submit</span>
         </button>
         <button
           id="logout-btn"
@@ -213,37 +213,161 @@
           <div class="editor-nav" data-size="[100, 0, 0]">
             <i class="editor-icon ti ti-brand-html5"></i>
             <span class="editor-name">HTML</span>
+            <div class="editor-nav-actions">
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ToggleMinimizePane('html')"
+                title="Minimize HTML"
+              >
+                <i class="ti ti-minus"></i>
+              </button>
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ToggleMaximizePane('html')"
+                title="Maximize / Restore HTML"
+              >
+                <i class="ti ti-square"></i>
+              </button>
+            </div>
           </div>
-          <textarea id="editor-html"></textarea>
+          <div id="editor-html" class="monaco-host"></div>
         </div>
 
         <div id="css-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[0, 100, 0]">
             <i class="editor-icon ti ti-brand-css3"></i>
             <span class="editor-name">CSS</span>
+            <div class="editor-nav-actions">
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ToggleMinimizePane('css')"
+                title="Minimize CSS"
+              >
+                <i class="ti ti-minus"></i>
+              </button>
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ToggleMaximizePane('css')"
+                title="Maximize / Restore CSS"
+              >
+                <i class="ti ti-square"></i>
+              </button>
+            </div>
           </div>
-          <textarea id="editor-css"></textarea>
+          <div id="editor-css" class="monaco-host"></div>
         </div>
 
         <div id="js-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[0, 0, 100]">
             <i class="editor-icon ti ti-brand-javascript"></i>
             <span class="editor-name">JS</span>
+            <div class="editor-nav-actions">
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ToggleMinimizePane('js')"
+                title="Minimize JS"
+              >
+                <i class="ti ti-minus"></i>
+              </button>
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ToggleMaximizePane('js')"
+                title="Maximize / Restore JS"
+              >
+                <i class="ti ti-square"></i>
+              </button>
+            </div>
           </div>
-          <textarea id="editor-js"></textarea>
+          <div id="editor-js" class="monaco-host"></div>
         </div>
       </div>
 
-      <iframe id="output" frameborder="0" sandbox="allow-scripts"></iframe>
+      <div id="output-panel" class="editor layout-el">
+        <div class="editor-nav" id="output-nav">
+          <i class="editor-icon ti ti-browser"></i>
+          <span class="editor-name">OUTPUT</span>
+          <div class="editor-nav-actions">
+            <button
+              type="button"
+              class="pane-win-btn"
+              onclick="event.stopPropagation(); ToggleMinimizePane('output')"
+              title="Minimize Output"
+            >
+              <i class="ti ti-minus"></i>
+            </button>
+            <button
+              type="button"
+              class="pane-win-btn"
+              onclick="event.stopPropagation(); ToggleMaximizePane('output')"
+              title="Maximize / Restore Output"
+            >
+              <i class="ti ti-square"></i>
+            </button>
+          </div>
+        </div>
+        <iframe id="output" frameborder="0" sandbox="allow-scripts"></iframe>
+        <div id="console-drawer" class="console-drawer collapsed">
+          <div class="console-header" onclick="ToggleConsoleDrawer()">
+            <div class="console-header-left">
+              <i class="ti ti-terminal-2"></i>
+              <span>CONSOLE</span>
+              <span id="console-log-badge" class="console-badge" style="display: none">0</span>
+              <span id="console-err-badge" class="console-badge console-badge-err" style="display: none">0</span>
+            </div>
+            <div class="console-header-actions">
+              <button
+                type="button"
+                class="pane-win-btn"
+                onclick="event.stopPropagation(); ClearConsoleOutput()"
+                title="Clear Console"
+              >
+                <i class="ti ti-ban"></i>
+              </button>
+              <button
+                type="button"
+                class="pane-win-btn"
+                id="console-toggle-btn"
+                title="Toggle Console"
+              >
+                <i class="ti ti-chevron-up"></i>
+              </button>
+            </div>
+          </div>
+          <div id="console-output" class="console-output"></div>
+        </div>
+      </div>
+
+      <div id="all-minimized-empty" style="display: none">
+        <i class="ti ti-layout-off"></i>
+        <p>All windows are minimized</p>
+        <button type="button" onclick="RestoreAllPanes()">Restore All</button>
+      </div>
     </div>
+
+    <footer id="bottom-bar">
+      <div id="submission-counter-wrap">
+        <span
+          id="submission-counter-pill"
+          class="submission-counter-pill"
+          style="display: none"
+        ></span>
+      </div>
+    </footer>
 
     <script src="./src/javascript/dragWindow.js"></script>
     <script src="./vendor/splitjs/split.min.js"></script>
+    <script src="/vendor/emmet/emmet-monaco.min.js"></script>
+    <script src="/vendor/monaco/vs/loader.js"></script>
     <script src="./src/javascript/overlay.js"></script>
     <script src="./src/javascript/layout.js"></script>
     <script src="./src/javascript/run.js"></script>
     <script src="./src/javascript/alert.js"></script>
-    <script src="./src/javascript/colorTools.js"></script>
     <script src="./src/javascript/editor.js"></script>
     <script src="./src/javascript/session.js"></script>
     <script src="./src/javascript/theme.js"></script>

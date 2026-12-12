@@ -432,6 +432,12 @@ async function ResetExamForm() {
     UpdateAccessControlUI();
   }
 
+  const resetBtn = document.getElementById("reset-exam-btn");
+  if (resetBtn) {
+    resetBtn.disabled = true;
+    resetBtn.title = "Available after a session has started and ended";
+  }
+
   AlertMsg("Form reset for a new exam");
 }
 

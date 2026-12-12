@@ -8,12 +8,14 @@ const switchSendBtn = document.getElementById("switch-send-btn");
 const switchContinueBtn = document.getElementById("switch-continue-btn");
 
 const submitNameInput = document.getElementById("submission-name-input");
-const submitLimitHintEl = document.getElementById("submit-limit-hint");
+const submissionCounterPill = document.getElementById("submission-counter-pill");
+const limitReachedCounterEl = document.getElementById("limit-reached-counter");
 const retryBtn = document.getElementById("retry-btn");
 const retryMsgEl = document.getElementById("retry-request-msg");
 const retryModalStatusEl = document.getElementById("retry-modal-status");
 const retrySendBtn = document.getElementById("retry-send-btn");
 const limitTitleEl = document.getElementById("limit-reached-title");
+const limitStatusIconEl = document.getElementById("limit-status-icon");
 const limitRetryStatusEl = document.getElementById("limit-retry-status");
 const limitRetryBtn = document.getElementById("limit-retry-btn");
 
@@ -73,6 +75,24 @@ function StopRetryPolling() {
   }
 }
 
+function UpdateSubmissionCounter() {
+  const showBottom = loggedIn && sessionActive;
+  const text =
+    limitSubmissions && maxSubmissions > 0
+      ? `${submissionCount} / ${maxSubmissions}`
+      : `${submissionCount} submitted`;
+
+  if (submissionCounterPill) {
+    submissionCounterPill.textContent = text;
+    submissionCounterPill.style.display = showBottom ? "inline-flex" : "none";
+  }
+  if (limitReachedCounterEl) {
+    limitReachedCounterEl.textContent = text;
+    limitReachedCounterEl.style.display =
+      limitSubmissions && maxSubmissions > 0 ? "inline-flex" : "none";
+  }
+}
+
 function UpdateRetryToolbarVisibility() {
   if (!retryBtn) return;
   retryBtn.style.display =
@@ -81,9 +101,21 @@ function UpdateRetryToolbarVisibility() {
       : "none";
 }
 
+function SetCompletionStatusIcon(isSuccess) {
+  if (!limitStatusIconEl) return;
+  limitStatusIconEl.classList.toggle("status-success", isSuccess);
+  limitStatusIconEl.classList.toggle("status-error", !isSuccess);
+  if (window.CODELO_STATUS_SVGS) {
+    limitStatusIconEl.innerHTML = isSuccess
+      ? window.CODELO_STATUS_SVGS.success
+      : window.CODELO_STATUS_SVGS.error;
+  }
+}
+
 function OpenLimitReachedLockout(existingRetryId) {
+  SetCompletionStatusIcon(true);
   if (limitTitleEl) {
-    limitTitleEl.textContent = `You have reached the submission limit (${submissionCount} / ${maxSubmissions}). Your work has been submitted.`;
+    limitTitleEl.textContent = "Submission Successful!";
   }
   if (limitRetryBtn) {
     limitRetryBtn.disabled = false;
@@ -93,6 +125,7 @@ function OpenLimitReachedLockout(existingRetryId) {
     limitRetryStatusEl.className = "switch-status";
     limitRetryStatusEl.textContent = "";
   }
+  UpdateSubmissionCounter();
   UpdateRetryToolbarVisibility();
   OpenOverlayDiv("limit-reached");
 
@@ -107,6 +140,7 @@ async function RefreshSubmissionStatus() {
     submissionCount = 0;
     submissionLimitReached = false;
     lastSubmissionInfo = null;
+    UpdateSubmissionCounter();
     UpdateRetryToolbarVisibility();
     return;
   }
@@ -128,6 +162,7 @@ async function RefreshSubmissionStatus() {
     submissionLimitReached = Boolean(data.limitReached);
     lastSubmissionInfo = data.lastSubmission || null;
 
+    UpdateSubmissionCounter();
     UpdateRetryToolbarVisibility();
 
     if (submissionLimitReached && !sessionEnded) {
@@ -228,6 +263,9 @@ function UpdateTimer() {
 
 async function Init() {
   settings = await fetch("/settings").then((r) => r.json());
+  if (typeof ApplyEditorAutocompleteSettings === "function") {
+    ApplyEditorAutocompleteSettings(settings);
+  }
   assets = await fetch("/templates").then((r) => r.json());
   console.log(assets.code);
   await Sync();
@@ -439,14 +477,6 @@ function OpenSubmitModal() {
     submitNameInput.value = "";
     submitNameInput.placeholder = `Submission ${submissionCount + 1}`;
   }
-  if (submitLimitHintEl) {
-    if (limitSubmissions && maxSubmissions > 0) {
-      submitLimitHintEl.textContent = `Submission ${submissionCount + 1} of ${maxSubmissions}`;
-      submitLimitHintEl.style.display = "block";
-    } else {
-      submitLimitHintEl.style.display = "none";
-    }
-  }
 
   OpenOverlayDiv("submit-modal");
   setTimeout(() => submitNameInput?.focus(), 50);
@@ -523,11 +553,14 @@ function BeginWaitingForRetry(requestId, context) {
         StopRetryPolling();
         submissionCount = Number(data.count) || 0;
         submissionLimitReached = Boolean(data.limitReached);
+        UpdateSubmissionCounter();
         UpdateRetryToolbarVisibility();
         CloseOverlay(overlayId);
         await RefreshSubmissionStatus();
         AlertMsg(
-          `Retry approved! Deleted "${data.deletedLabel || "last submission"}" — you can continue and resubmit.`,
+          "Retry Approved",
+          `Deleted "${data.deletedLabel || "last submission"}" — you can edit and resubmit.`,
+          "success",
         );
       } else if (data.status === "denied") {
         StopRetryPolling();
@@ -591,7 +624,10 @@ async function UploadProject(showAlert, submissionName = "") {
   const savedName = localStorage.getItem("username");
   if (!savedName || !savedName.trim()) return;
 
-  const fullHtml = GetFullHtml(false);
+  const subPayload =
+    typeof GetSubmissionPayload === "function"
+      ? GetSubmissionPayload()
+      : { mode: "mixed", html: GetFullHtml(false), css: "", js: "" };
   const personName = localStorage.getItem("username");
 
   const response = await fetch("/submit", {
@@ -601,7 +637,10 @@ async function UploadProject(showAlert, submissionName = "") {
       "X-CodeLo-Device-Token": GetDeviceToken(),
     },
     body: JSON.stringify({
-      html: fullHtml,
+      mode: subPayload.mode,
+      html: subPayload.html,
+      css: subPayload.css,
+      js: subPayload.js,
       personName: personName,
       submissionName: submissionName,
       deviceToken: GetDeviceToken(),
@@ -622,6 +661,7 @@ async function UploadProject(showAlert, submissionName = "") {
     maxSubmissions = Number(payload.maxSubmissions) || maxSubmissions;
     submissionLimitReached = Boolean(payload.limitReached);
     lastSubmissionInfo = payload.lastSubmission || lastSubmissionInfo;
+    UpdateSubmissionCounter();
     UpdateRetryToolbarVisibility();
 
     if (submissionLimitReached && !sessionEnded) {
@@ -631,7 +671,11 @@ async function UploadProject(showAlert, submissionName = "") {
 
     if (showAlert) {
       const label = payload.lastSubmission?.label;
-      AlertMsg(label ? `Uploaded "${label}"!` : "Uploaded succesfully!");
+      AlertMsg(
+        "Submission Successful!",
+        label ? `"${label}" has been saved.` : "Your work has been saved.",
+        "success",
+      );
     }
     return;
   }
@@ -640,12 +684,13 @@ async function UploadProject(showAlert, submissionName = "") {
     submissionCount = Number(payload.count) || submissionCount;
     maxSubmissions = Number(payload.maxSubmissions) || maxSubmissions;
     submissionLimitReached = true;
+    UpdateSubmissionCounter();
     OpenLimitReachedLockout();
     return;
   }
 
   if (showAlert) {
-    AlertMsg(payload?.error || "Upload failed.");
+    AlertMsg("Upload Failed", payload?.error || "Please try again.", "error");
   }
 }
 
@@ -657,6 +702,7 @@ function Logout() {
   submissionLimitReached = false;
   lastSubmissionInfo = null;
   localStorage.removeItem("username");
+  UpdateSubmissionCounter();
   UpdateRetryToolbarVisibility();
   WipeProject();
   Sync();

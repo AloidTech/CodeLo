@@ -1,13 +1,14 @@
 {
   "name": "CodeLo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Enhanced local-first classroom coding exam platform with Safe Exam Browser integration (fork of TibeDev/CodeLo)",
   "main": "main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "electron .",
     "build": "electron-builder",
-    "release": "electron-builder --publish always"
+    "release": "electron-builder --publish always",
+    "sync:ide": "node scripts/build-standalone-ide.js"
   },
   "keywords": [],
   "author": "",
@@ -22,7 +23,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "linux": {
       "target": "AppImage",
@@ -39,11 +41,25 @@
       "main.js",
       "preload.js",
       "server.js",
+      "sebLogAnalyzer.js",
       "admin/**/*",
       "public/**/*",
       "assets/*",
-      "node_modules/**/*",
+      "!public/vendor/codemirror/**",
+      "!public/vendor/jshint/**",
+      "!public/vendor/csslint/**",
+      "!public/vendor/htmlhint/**",
+      "!node_modules/monaco-editor/dev/**",
+      "!node_modules/monaco-editor/esm/**",
+      "!node_modules/monaco-editor/min-maps/**",
+      "!node_modules/emmet-monaco-es/dist/emmet-monaco.common*",
+      "!node_modules/emmet-monaco-es/dist/emmet-monaco.esm*",
+      "!node_modules/emmet-monaco-es/dist/emmet-monaco.js",
       "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/monaco-editor/min/vs/**",
+      "node_modules/emmet-monaco-es/dist/**"
     ]
   },
   "dependencies": {
@@ -53,8 +69,10 @@
     "@codemirror/view": "^6.43.0",
     "codemirror": "^6.0.2",
     "electron-updater": "^6.8.9",
+    "emmet-monaco-es": "^5.7.0",
     "express": "^5.2.1",
     "jszip": "^3.10.1",
+    "monaco-editor": "^0.58.0",
     "multer": "^2.2.0",
     "plist": "^3.1.0",
     "split.js": "^1.6.5",
