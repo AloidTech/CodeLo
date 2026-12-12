@@ -24,6 +24,16 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("resolve-retry-request", payload),
   listSebLogs: () => ipcRenderer.invoke("list-seb-logs"),
   dismissSebLog: (payload) => ipcRenderer.invoke("dismiss-seb-log", payload),
+  getUpdateState: () => ipcRenderer.invoke("get-update-state"),
+  checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
+  downloadUpdate: () => ipcRenderer.invoke("download-update"),
+  installUpdate: () => ipcRenderer.invoke("install-update"),
+  openUpdaterLog: () => ipcRenderer.invoke("open-updater-log"),
+  onUpdaterStatus: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on("updater-status", handler);
+    return () => ipcRenderer.removeListener("updater-status", handler);
+  },
 });
 
 contextBridge.exposeInMainWorld("win", {

@@ -49,7 +49,7 @@ Everything added here is designed to make running a classroom coding test smooth
 | Build / Repository | Link | What's Included |
 | --- | --- | --- |
 | **Original CodeLo (Upstream)** by Tibe Van den Brande | [TibeDev/CodeLo](https://github.com/TibeDev/CodeLo) · [Releases](https://github.com/TibeDev/CodeLo/releases) · [codelo.org/downloads](https://codelo.org/downloads) | Local Express LAN exam server, HTML/CSS/JS CodeMirror editor (based on [VDB-Editor](https://github.com/TibeDev/VDB-Editor)), single template/reference upload, basic compact host window, `.seb` file generator with quit/unlock passwords and LAN URL filter. |
-| **Enhanced Fork (Current Build — `v1.1.1`)** | [AloidTech/CodeLo](https://github.com/AloidTech/CodeLo) · [Windows Installer (`v1.1.1`)](https://github.com/AloidTech/CodeLo/releases/tag/v1.1.1) | Everything from the original **plus:** Monaco Editor + Emmet + built-in Console drawer, redesigned offline Kindstep-style dashboard, Excel/CSV/TXT student roster restriction, one-name-per-browser locking & live approval queue, shared-device detection & hover inspection, max-submission limits & retry requests, optional strict SEB Browser Exam Key enforcement, direct **Save `.seb` As…** export, multi-image larger reference viewer, standalone single-file `codelo-ide.html`, auto-saved host preferences, and automatic GitHub Release updates (with restart confirmation prompt). |
+| **Enhanced Fork (Current Build — `v1.1.2`)** | [AloidTech/CodeLo](https://github.com/AloidTech/CodeLo) · [Windows Installer (`v1.1.2`)](https://github.com/AloidTech/CodeLo/releases/tag/v1.1.2) | Everything from the original **plus:** Monaco Editor + Emmet + built-in Console drawer, redesigned offline Kindstep-style dashboard, Excel/CSV/TXT student roster restriction, one-name-per-browser locking & live approval queue, shared-device detection & hover inspection, max-submission limits & retry requests, optional strict SEB Browser Exam Key enforcement, direct **Save `.seb` As…** export, multi-image larger reference viewer, standalone single-file `codelo-ide.html`, auto-saved host preferences, and a manual **Software Update** menu with download progress & restart confirmation. |
 
 ---
 
@@ -57,7 +57,7 @@ Everything added here is designed to make running a classroom coding test smooth
 
 > **Full Guide:** See the **[Step-by-Step Class Setup & Instruction Manual](./docs/INSTRUCTION_MANUAL.md)** for a complete walkthrough of every setting, live monitoring, and exam-day troubleshooting.
 
-1. **Install & Open CodeLo:** Download and run **`CodeLo-Setup-1.1.1.exe`** from the [v1.1.1 Release](https://github.com/AloidTech/CodeLo/releases/tag/v1.1.1) (or launch `npm start` from source).
+1. **Install & Open CodeLo:** Download and run **`CodeLo-Setup-1.1.2.exe`** from the [v1.1.2 Release](https://github.com/AloidTech/CodeLo/releases/tag/v1.1.2) (or launch `npm start` from source).
 2. **Set Up the Test:** Choose your **Submissions folder**, enter a **Session name** (e.g., `Web Design Test - Tuesday`), pick an **End time** (or click `+1h`), and optionally attach a starter `.html` template or reference images.
 3. **Configure Security & SEB:** Under **Access & device control**, enable a class roster sheet, one-name-per-browser locking, or submission limits if desired. Under **Safe Exam Browser**, set your unlock and quit passwords, toggle **Enforce Browser Exam Key** if you want to block normal browsers, and click **Generate .seb file**.
 4. **Start & Monitor Live:** Click **Start Session** and share either the `.seb` file (via **Save .seb As…** or the `/seb` LAN link) or the **Student editor URL**. Watch submissions arrive in real time—every submission is saved automatically as a timestamped `.html` file inside your chosen folder.
@@ -89,7 +89,7 @@ npm install
 npm start
 ```
 
-To build the Windows installer (`dist/CodeLo-Setup-1.1.1.exe`):
+To build the Windows installer (`dist/CodeLo-Setup-1.1.2.exe`):
 
 ```bash
 npm run build

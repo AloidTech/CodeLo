@@ -411,62 +411,217 @@ ipcMain.handle("list-submissions", () => {
   return submissions;
 });
 
+const updaterLogPath = path.join(app.getPath("userData"), "updater.log");
+
+function writeUpdaterLog(level, args) {
+  try {
+    const line = `[${new Date().toISOString()}] [${level}] ${args
+      .map((a) =>
+        a instanceof Error
+          ? a.stack || a.message
+          : typeof a === "object"
+            ? JSON.stringify(a)
+            : String(a),
+      )
+      .join(" ")}\n`;
+    fs.mkdirSync(path.dirname(updaterLogPath), { recursive: true });
+    fs.appendFileSync(updaterLogPath, line, "utf8");
+  } catch {}
+}
+
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.logger = {
+  info: (...args) => {
+    console.log(...args);
+    writeUpdaterLog("INFO", args);
+  },
+  warn: (...args) => {
+    console.warn(...args);
+    writeUpdaterLog("WARN", args);
+  },
+  error: (...args) => {
+    console.error(...args);
+    writeUpdaterLog("ERROR", args);
+  },
+  debug: (...args) => {
+    writeUpdaterLog("DEBUG", args);
+  },
+};
+
+const updateState = {
+  status: "idle",
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  percent: 0,
+  transferred: 0,
+  total: 0,
+  bytesPerSecond: 0,
+  message: "Updates only run when you check manually.",
+  error: null,
+  isPackaged: app.isPackaged,
+};
+
+function broadcastUpdateState(patch = {}) {
+  Object.assign(updateState, patch, {
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+  });
+  if (win && !win.isDestroyed()) {
+    win.webContents.send("updater-status", { ...updateState });
+  }
+  return { ...updateState };
+}
+
 app.whenReady().then(async () => {
   const assetsDir = path.join(app.getPath("userData"), "assets");
   serverInfo = await startServer(Number(process.env.CODELO_PORT) || 3000, {
     assetsDir,
   });
   createWindow();
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.checkForUpdatesAndNotify();
-});
-
-let updatePromptOpen = false;
-
-autoUpdater.on("update-downloaded", async (info) => {
-  if (updatePromptOpen) return;
-  updatePromptOpen = true;
-  const versionLabel = info?.version ? `v${info.version}` : "a new version";
-  const opts = {
-    type: "info",
-    title: "Update Ready",
-    message: `CodeLo ${versionLabel} has been downloaded.`,
-    detail:
-      "Restart CodeLo now to install the update, or choose Later to install it automatically when you close the app. Avoid restarting during an active exam session.",
-    buttons: ["Restart & Install Now", "Later"],
-    defaultId: 0,
-    cancelId: 1,
-    noLink: true,
-  };
-  try {
-    const result =
-      win && !win.isDestroyed()
-        ? await dialog.showMessageBox(win, opts)
-        : await dialog.showMessageBox(opts);
-    if (result.response === 0) {
-      autoUpdater.quitAndInstall();
-    }
-  } catch (err) {
-    console.error("Failed to show update confirmation dialog:", err);
-  } finally {
-    updatePromptOpen = false;
-  }
 });
 
 autoUpdater.on("checking-for-update", () => {
-  console.log("Checking for update...");
+  broadcastUpdateState({
+    status: "checking",
+    message: "Checking GitHub for updates...",
+    error: null,
+    percent: 0,
+  });
 });
 
 autoUpdater.on("update-available", (info) => {
-  console.log("Update found:", info.version);
+  broadcastUpdateState({
+    status: "available",
+    availableVersion: info?.version || null,
+    message: `CodeLo v${info?.version || ""} is available to download.`,
+    error: null,
+  });
 });
 
-autoUpdater.on("update-not-available", () => {
-  console.log("No update found");
+autoUpdater.on("update-not-available", (info) => {
+  broadcastUpdateState({
+    status: "up-to-date",
+    availableVersion: info?.version || app.getVersion(),
+    message: `You're on the latest version (v${app.getVersion()}).`,
+    error: null,
+  });
+});
+
+autoUpdater.on("download-progress", (p) => {
+  const pct = Math.round(p?.percent || 0);
+  broadcastUpdateState({
+    status: "downloading",
+    percent: pct,
+    transferred: p?.transferred || 0,
+    total: p?.total || 0,
+    bytesPerSecond: p?.bytesPerSecond || 0,
+    message: `Downloading update (${pct}%)...`,
+    error: null,
+  });
+});
+
+autoUpdater.on("update-downloaded", (info) => {
+  const ver = info?.version || updateState.availableVersion || "";
+  broadcastUpdateState({
+    status: "downloaded",
+    availableVersion: ver || null,
+    percent: 100,
+    message: `CodeLo ${ver ? `v${ver}` : "update"} is ready to install.`,
+    error: null,
+  });
 });
 
 autoUpdater.on("error", (err) => {
-  console.error("Updater error:", err);
+  broadcastUpdateState({
+    status: "error",
+    message: "Update check failed.",
+    error: err?.message || String(err),
+  });
+});
+
+ipcMain.handle("get-update-state", () => {
+  return {
+    ...updateState,
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+  };
+});
+
+ipcMain.handle("check-for-updates", async () => {
+  if (!app.isPackaged) {
+    return broadcastUpdateState({
+      status: "error",
+      message: "Unavailable in development mode.",
+      error: "Install the packaged Windows setup (.exe) to check for GitHub releases.",
+    });
+  }
+  if (
+    updateState.status === "checking" ||
+    updateState.status === "downloading"
+  ) {
+    return { ...updateState };
+  }
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (err) {
+    return broadcastUpdateState({
+      status: "error",
+      message: "Could not check for updates.",
+      error: err?.message || String(err),
+    });
+  }
+  return { ...updateState };
+});
+
+ipcMain.handle("download-update", async () => {
+  if (updateState.status !== "available") {
+    return { ...updateState };
+  }
+  broadcastUpdateState({
+    status: "downloading",
+    percent: 0,
+    transferred: 0,
+    total: 0,
+    bytesPerSecond: 0,
+    message: "Starting download...",
+    error: null,
+  });
+  try {
+    await autoUpdater.downloadUpdate();
+  } catch (err) {
+    return broadcastUpdateState({
+      status: "error",
+      message: "Failed to download update.",
+      error: err?.message || String(err),
+    });
+  }
+  return { ...updateState };
+});
+
+ipcMain.handle("install-update", () => {
+  if (updateState.status !== "downloaded") {
+    return { ok: false };
+  }
+  autoUpdater.quitAndInstall();
+  return { ok: true };
+});
+
+ipcMain.handle("open-updater-log", () => {
+  try {
+    fs.mkdirSync(path.dirname(updaterLogPath), { recursive: true });
+    if (!fs.existsSync(updaterLogPath)) {
+      fs.writeFileSync(
+        updaterLogPath,
+        `[${new Date().toISOString()}] [INFO] CodeLo v${app.getVersion()} updater log initialized\n`,
+        "utf8",
+      );
+    }
+    shell.openPath(updaterLogPath);
+    return { ok: true, path: updaterLogPath };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
 });
 
 function sha256Upper(value) {

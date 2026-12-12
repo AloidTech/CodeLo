@@ -300,6 +300,82 @@
           </button>
         </div>
       </div>
+
+      <!-- Software Update Modal -->
+      <div class="overlay-div modal-card" id="update-modal">
+        <div class="modal-header modal-header-split">
+          <div class="modal-header-left">
+            <div class="modal-icon modal-icon-info" id="update-modal-icon">
+              <i class="ti ti-cloud-download"></i>
+            </div>
+            <div>
+              <h3>Software Update</h3>
+              <p id="update-version-subtitle">Current version: v1.1.2</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="win-btn"
+            onclick="CloseUpdateModal()"
+            aria-label="Close"
+          >
+            <i class="ti ti-x"></i>
+          </button>
+        </div>
+
+        <div class="update-status-box is-idle" id="update-status-box">
+          <div class="update-status-icon" id="update-status-icon">
+            <i class="ti ti-shield-check"></i>
+          </div>
+          <div class="update-status-copy">
+            <div class="update-status-title" id="update-status-title">
+              Automatic checks are off
+            </div>
+            <div class="update-status-detail" id="update-status-detail">
+              Click Check for Updates below whenever you want to look for a new release.
+            </div>
+          </div>
+        </div>
+
+        <div class="update-progress-wrap" id="update-progress-wrap" style="display: none">
+          <div class="update-progress-bar">
+            <div class="update-progress-fill" id="update-progress-fill"></div>
+          </div>
+          <div class="update-progress-meta" id="update-progress-meta">0%</div>
+        </div>
+
+        <div class="modal-actions update-modal-footer">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            id="open-updater-log-btn"
+            onclick="OpenUpdaterLog()"
+            title="Open %APPDATA%/CodeLo/updater.log"
+          >
+            <i class="ti ti-file-text"></i>
+            Open log
+          </button>
+          <div class="update-modal-footer-right">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              id="update-close-btn"
+              onclick="CloseUpdateModal()"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="update-action-btn"
+              onclick="HandleUpdateAction()"
+            >
+              <i class="ti ti-refresh"></i>
+              Check for Updates
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="app-shell">
@@ -337,6 +413,16 @@
             >
               <i class="ti ti-folder-open"></i>
               <span>Submissions Folder</span>
+            </button>
+            <button
+              type="button"
+              class="nav-item nav-button"
+              id="nav-update-btn"
+              onclick="OpenUpdateModal()"
+            >
+              <i class="ti ti-refresh"></i>
+              <span>Software Update</span>
+              <span class="nav-update-pill" id="nav-update-pill">v1.1.2</span>
             </button>
           </nav>
         </div>
@@ -1355,6 +1441,7 @@
     <script src="session.js"></script>
     <script src="seb.js"></script>
     <script src="overlay.js"></script>
+    <script src="updater.js"></script>
     <script src="confirm.js"></script>
     <script src="prompt.js"></script>
   </body>

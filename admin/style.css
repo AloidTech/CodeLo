@@ -2420,6 +2420,173 @@ body {
   word-break: break-word;
 }
 
+/* ---------------- Software Update Modal & Pill ---------------- */
+.nav-update-pill {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  line-height: 1.3;
+}
+
+.nav-update-pill.has-update {
+  background: var(--blue-soft);
+  color: var(--blue-text);
+  border-color: var(--blue-border);
+}
+
+.nav-update-pill.is-ready {
+  background: var(--green-soft);
+  color: var(--green-text);
+  border-color: var(--green-border);
+}
+
+#update-modal {
+  max-width: 470px;
+  width: calc(100% - 32px);
+}
+
+.update-status-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-sidebar);
+}
+
+.update-status-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.update-status-box.is-available,
+.update-status-box.is-downloading,
+.update-status-box.is-checking {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+}
+
+.update-status-box.is-available .update-status-icon,
+.update-status-box.is-downloading .update-status-icon,
+.update-status-box.is-checking .update-status-icon {
+  color: var(--blue-text);
+  border-color: var(--blue-border);
+}
+
+.update-status-box.is-up-to-date,
+.update-status-box.is-downloaded {
+  background: var(--green-soft);
+  border-color: var(--green-border);
+}
+
+.update-status-box.is-up-to-date .update-status-icon,
+.update-status-box.is-downloaded .update-status-icon {
+  color: var(--green-text);
+  border-color: var(--green-border);
+}
+
+.update-status-box.is-error {
+  background: var(--red-soft);
+  border-color: var(--red-border);
+}
+
+.update-status-box.is-error .update-status-icon {
+  color: var(--red);
+  border-color: var(--red-border);
+}
+
+.update-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.update-status-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-status-detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.update-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.update-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--blue-text);
+  transition: width 0.2s ease;
+}
+
+.update-progress-meta {
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.update-modal-footer {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.update-modal-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@keyframes update-spin-anim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.update-spin {
+  display: inline-block;
+  animation: update-spin-anim 1s linear infinite;
+}
+
 /* ---------------- Responsive ---------------- */
 @media (max-width: 960px) {
   .dashboard-grid {
