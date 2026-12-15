@@ -8,7 +8,6 @@ async function GenerateSebConfig() {
   const quitPassword = sebQuitPassword.value.trim();
   const settingsPassword = sebSettingsPassword.value.trim();
   const sessionName = settings.sessionName.value.trim();
-  const link = `${serverUrl}/editor.html`;
 
   if (!submissionsFolder) {
     Confirm("Please choose a submissions folder first!");
@@ -31,6 +30,18 @@ async function GenerateSebConfig() {
   }
 
   try {
+    const net = await window.api.getNetworkStatus();
+    if (net && net.ip && net.port) {
+      serverPort = net.port;
+      serverUrl = `http://${net.ip}:${net.port}`;
+      const sidebarUrl = document.getElementById("sidebar-server-url");
+      if (sidebarUrl) sidebarUrl.textContent = `${net.ip}:${net.port}`;
+    }
+  } catch {}
+
+  const link = `${serverUrl}/editor.html`;
+
+  try {
     const { filePath } = await window.api.generateSeb({
       quitPassword,
       settingsPassword,
@@ -42,6 +53,8 @@ async function GenerateSebConfig() {
     AlertMsg(`Saved to ${filePath}`);
     sebLinkField.style.display = "flex";
     sebLink.textContent = `${serverUrl}/seb`;
+    const liveSebLink = document.getElementById("live-seb-link");
+    if (liveSebLink) liveSebLink.textContent = `${serverUrl}/seb`;
   } catch (err) {
     console.error(err);
     Confirm("Failed to generate config file");

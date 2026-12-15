@@ -154,12 +154,10 @@ function ResetTimer() {
   timeOutId = setTimeout(run, idleTime);
 }
 
-function PatchDialogs(src) {
-  return src.replace(/(?<!\.)\b(alert|prompt|confirm)\s*\(/g, "await $1(");
-}
-
-const STYLE_LINK_RE = /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/)?style\.css["'][^>]*\/?>/gi;
-const SCRIPT_SRC_RE = /<script\b([^>]*)\bsrc\s*=\s*["'](?:\.\/)?script\.js["']([^>]*)>\s*<\/script>/gi;
+const STYLE_LINK_RE =
+  /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/|\/)?style\.css(?:\?[^"']*)?["'][^>]*\/?>/gi;
+const SCRIPT_SRC_RE =
+  /<script\b([^>]*)\bsrc\s*=\s*["'](?:\.\/|\/)?script\.js(?:\?[^"']*)?["']([^>]*)>[\s\S]*?<\/script>/gi;
 
 function run() {
   const html = htmlEditor.getValue();
@@ -174,8 +172,8 @@ function run() {
     modeDropdown &&
     modeDropdown.value.toLowerCase() === "html mixed";
 
-  const patchedJs = PatchDialogs(js);
-  const userJs = patchedJs.replace(/<\/script>/gi, "<\\/script>");
+  const rawJs = String(js || "");
+  const userJs = rawJs.replace(/<\/script>/gi, "<\\/script>");
   const shimHead = SHIM_STYLE + "<script>" + SHIM_JS + CT;
 
   let doc = String(html || "");
@@ -183,14 +181,16 @@ function run() {
   if (!isMixed) {
     doc = doc.replace(STYLE_LINK_RE, () => `<style>\n${css}\n</style>`);
 
-    const hasScriptLink = SCRIPT_SRC_RE.test(doc);
-    SCRIPT_SRC_RE.lastIndex = 0;
+    const scriptMatches = Array.from(doc.matchAll(SCRIPT_SRC_RE));
+    if (scriptMatches.length > 0) {
+      const hasClassicScript = scriptMatches.some(
+        (m) => !/\btype\s*=\s*["']module["']/i.test(`${m[1] || ""} ${m[2] || ""}`),
+      );
 
-    if (hasScriptLink) {
       let syntaxErr = null;
-      if (patchedJs.trim()) {
+      if (hasClassicScript && rawJs.trim()) {
         try {
-          new Function("return async function(){\n" + patchedJs + "\n}");
+          new Function(rawJs);
         } catch (err) {
           syntaxErr = err;
         }
@@ -202,24 +202,31 @@ function run() {
           `${syntaxErr.name || "SyntaxError"}: ${syntaxErr.message}`,
         );
         doc = doc.replace(SCRIPT_SRC_RE, "");
-      } else if (patchedJs.trim()) {
+      } else if (rawJs.trim()) {
+        const deferredScripts = [];
         doc = doc.replace(SCRIPT_SRC_RE, (_, a1, a2) => {
           const attrs = `${a1 || ""} ${a2 || ""}`;
-          if (/\bdefer\b/i.test(attrs)) {
-            return (
-              "<script>document.addEventListener('DOMContentLoaded', async function(){\ntry {\n" +
-              userJs +
-              "\n} catch (__codeloErr) { console.error(__codeloErr); }\n});" +
-              CT
-            );
+          const isModule = /\btype\s*=\s*["']module["']/i.test(attrs);
+          const isDefer = /\bdefer\b/i.test(attrs);
+          const tag = isModule
+            ? `<script type="module">\n${userJs}\n${CT}`
+            : `<script>\n${userJs}\n${CT}`;
+
+          if (isDefer) {
+            deferredScripts.push(tag);
+            return "";
           }
-          return (
-            "<script>(async function(){\ntry {\n" +
-            userJs +
-            "\n} catch (__codeloErr) { console.error(__codeloErr); }\n})();" +
-            CT
-          );
+          return tag;
         });
+
+        if (deferredScripts.length > 0) {
+          const deferredBlock = deferredScripts.join("\n");
+          if (/<\/body>/i.test(doc)) {
+            doc = doc.replace(/<\/body>/i, () => `${deferredBlock}\n</body>`);
+          } else {
+            doc += `\n${deferredBlock}`;
+          }
+        }
       } else {
         doc = doc.replace(SCRIPT_SRC_RE, "");
       }

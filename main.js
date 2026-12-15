@@ -8,6 +8,7 @@ const {
   endSession,
   setBrowserExamKey,
   setEnforceBrowserExamKey,
+  setGeneratedSebFile,
   getSwitchRequests,
   resolveSwitchRequest,
   getRetryRequests,
@@ -748,6 +749,11 @@ ipcMain.handle(
     }
 
     setBrowserExamKey(configKey);
+    setGeneratedSebFile({
+      filePath,
+      fileName: `${safeName}.seb`,
+      sessionName,
+    });
 
     return { filePath, browserExamKey: configKey, configKey };
   },

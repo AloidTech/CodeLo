@@ -36,13 +36,25 @@
   }
 
   function SyncAppFullscreenButton() {
-    var btn = document.getElementById("ide-fullscreen-btn");
-    if (!btn) return;
-    var icon = btn.querySelector("i");
     var isFs = !!document.fullscreenElement;
-    btn.title = isFs ? "Exit Browser Fullscreen" : "Enter Browser Fullscreen";
-    if (icon) {
-      icon.className = isFs ? "ti ti-arrows-minimize" : "ti ti-arrows-maximize";
+    var btn = document.getElementById("ide-fullscreen-btn");
+    if (btn) {
+      var icon = btn.querySelector("i");
+      btn.title = isFs ? "Exit Browser Fullscreen" : "Enter Browser Fullscreen";
+      if (icon) {
+        icon.className = isFs ? "ti ti-arrows-minimize" : "ti ti-arrows-maximize";
+      }
+    }
+    var menuBtn = document.getElementById("ide-fullscreen-menu-btn");
+    if (menuBtn) {
+      var menuIcon = menuBtn.querySelector("i");
+      var menuSpan = menuBtn.querySelector("span");
+      if (menuIcon) {
+        menuIcon.className = isFs ? "ti ti-arrows-minimize" : "ti ti-arrows-maximize";
+      }
+      if (menuSpan) {
+        menuSpan.textContent = isFs ? "Exit Browser Fullscreen" : "Browser Fullscreen";
+      }
     }
   }
 

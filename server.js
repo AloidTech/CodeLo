@@ -41,9 +41,11 @@ let deviceBindings = new Map();
 let switchRequests = new Map();
 let retryRequests = new Map();
 let sebLogReports = [];
+let generatedSebFile = null;
 
 const crypto = require("crypto");
 const { analyzeSebLogs } = require("./sebLogAnalyzer");
+const { computeSebRequestHash } = require("./sebConfigKey");
 
 const SEB_PROTECTED_PATHS = new Set([
   "/editor.html",
@@ -119,7 +121,11 @@ function parseDeviceInfo(req) {
   }
 
   let browser = "Browser";
-  if (/seb/i.test(lowerUa) || req.get("X-SafeExamBrowser-RequestHash")) {
+  if (
+    /seb/i.test(lowerUa) ||
+    req.get("X-SafeExamBrowser-ConfigKeyHash") ||
+    req.get("X-SafeExamBrowser-RequestHash")
+  ) {
     browser = "SEB";
   } else if (/edg\//i.test(ua)) {
     browser = "Edge";
@@ -321,6 +327,17 @@ function getStudentSubmissionFiles(personName) {
   return files;
 }
 
+function stripDefaultPortFromHost(hostHeader, protocol) {
+  if (!hostHeader) return hostHeader;
+  if (protocol === "http" && hostHeader.endsWith(":80")) {
+    return hostHeader.slice(0, -3);
+  }
+  if (protocol === "https" && hostHeader.endsWith(":443")) {
+    return hostHeader.slice(0, -4);
+  }
+  return hostHeader;
+}
+
 function verifySebKey(req, res, next) {
   if (!enforceBrowserExamKey || !browserExamKey) {
     return next();
@@ -333,14 +350,28 @@ function verifySebKey(req, res, next) {
     return next();
   }
 
-  const receivedHash = req.get("X-SafeExamBrowser-RequestHash");
-  const fullUrl = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
-  const expectedHash = crypto
-    .createHash("sha256")
-    .update(fullUrl + browserExamKey)
-    .digest("hex");
+  const configKeyHash = req.get("X-SafeExamBrowser-ConfigKeyHash");
+  const requestHash = req.get("X-SafeExamBrowser-RequestHash");
+  const host = req.get("host");
+  const fullUrl = `${req.protocol}://${host}${req.originalUrl}`;
+  const expectedHash = computeSebRequestHash(fullUrl, browserExamKey);
 
-  if (!receivedHash || receivedHash.toLowerCase() !== expectedHash.toLowerCase()) {
+  const normalizedHost = stripDefaultPortFromHost(host, req.protocol);
+  const altUrl =
+    normalizedHost !== host
+      ? `${req.protocol}://${normalizedHost}${req.originalUrl}`
+      : null;
+  const expectedAltHash = altUrl
+    ? computeSebRequestHash(altUrl, browserExamKey)
+    : null;
+
+  const matchesExpected = (headerVal) => {
+    if (!headerVal) return false;
+    const low = headerVal.toLowerCase();
+    return low === expectedHash || (expectedAltHash !== null && low === expectedAltHash);
+  };
+
+  if (!matchesExpected(configKeyHash) && !matchesExpected(requestHash)) {
     if (req.path === "/editor.html") {
       return res
         .status(403)
@@ -859,18 +890,38 @@ function startServer(port = 3000, options = {}) {
     });
   });
 
-  app.get("/seb", (req, res) => {
-    if (!settings) {
-      return res.status(404).send("No session configured");
+  app.get("/seb/info", (req, res) => {
+    const info = resolveSebFile();
+    res.json({
+      ready: Boolean(info),
+      fileName: info?.fileName || null,
+      sessionName: info?.sessionName || settings?.sessionName || null,
+      generatedAt: info?.generatedAt || null,
+      downloadUrl: "/seb/download",
+    });
+  });
+
+  app.get("/seb/download", (req, res) => {
+    const info = resolveSebFile();
+    if (!info) {
+      return res
+        .status(404)
+        .send("No .seb file has been generated yet. Please ask your exam host to generate it first.");
     }
+    return res.download(info.filePath, info.fileName);
+  });
 
-    const filePath = path.join(
-      settings.submissionsFolder,
-      settings.sessionName,
-      `${settings.sessionName}.seb`,
-    );
-
-    res.download(filePath, `${settings.sessionName}.seb`);
+  app.get("/seb", (req, res) => {
+    if (req.query?.download === "1" || req.query?.raw === "1") {
+      const info = resolveSebFile();
+      if (!info) {
+        return res
+          .status(404)
+          .send("No .seb file has been generated yet. Please ask your exam host to generate it first.");
+      }
+      return res.download(info.filePath, info.fileName);
+    }
+    return res.sendFile(path.join(__dirname, "public", "seb-download.html"));
   });
 
   app.get("/templates", (req, res) => {
@@ -1103,6 +1154,7 @@ function endSession() {
   sessionId = 0;
   sessionActive = false;
   browserExamKey = null;
+  generatedSebFile = null;
   deviceBindings = new Map();
   switchRequests = new Map();
   retryRequests = new Map();
@@ -1110,6 +1162,53 @@ function endSession() {
   try {
     fs.rmSync(path.join(assetsDir, "Template.html"), { force: true });
   } catch (err) {}
+}
+
+function setGeneratedSebFile(info) {
+  if (!info || !info.filePath) {
+    generatedSebFile = null;
+    return null;
+  }
+  generatedSebFile = {
+    filePath: info.filePath,
+    fileName: info.fileName || path.basename(info.filePath),
+    sessionName: info.sessionName || "",
+    generatedAt: Date.now(),
+  };
+  return generatedSebFile;
+}
+
+function resolveSebFile() {
+  if (generatedSebFile?.filePath && fs.existsSync(generatedSebFile.filePath)) {
+    return generatedSebFile;
+  }
+  if (!settings || !settings.submissionsFolder || !settings.sessionName) {
+    return null;
+  }
+  const safeName = String(settings.sessionName).replace(/[<>:"/\\|?*]/g, "_");
+  const candidates = [
+    path.join(settings.submissionsFolder, safeName, `${safeName}.seb`),
+  ];
+  if (safeName !== settings.sessionName) {
+    candidates.push(
+      path.join(
+        settings.submissionsFolder,
+        settings.sessionName,
+        `${settings.sessionName}.seb`,
+      ),
+    );
+  }
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      return {
+        filePath,
+        fileName: `${safeName}.seb`,
+        sessionName: settings.sessionName,
+        generatedAt: fs.statSync(filePath).mtimeMs,
+      };
+    }
+  }
+  return null;
 }
 
 function getSebLogReports() {
@@ -1263,6 +1362,7 @@ module.exports = {
   endSession,
   setBrowserExamKey,
   setEnforceBrowserExamKey,
+  setGeneratedSebFile,
   getSwitchRequests,
   resolveSwitchRequest,
   getRetryRequests,

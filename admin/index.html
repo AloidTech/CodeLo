@@ -1280,6 +1280,38 @@
                 </div>
                 <div class="link-bar link-bar-secondary">
                   <div class="link-bar-header">
+                    <div class="row-icon row-icon-blue">
+                      <i class="ti ti-file-download"></i>
+                    </div>
+                    <div class="row-info">
+                      <div class="row-title">.seb Download URL</div>
+                      <div class="row-desc">
+                        Students can open this in any browser to download the
+                        exam .seb file
+                      </div>
+                    </div>
+                  </div>
+                  <div class="link-pill-group">
+                    <span
+                      onmouseup="CopyLink(this)"
+                      id="live-seb-link"
+                      class="highlighted mono-pill"
+                      title="Click to copy"
+                    ></span>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      onclick="
+                        CopyLink(document.getElementById('live-seb-link'))
+                      "
+                    >
+                      <i class="ti ti-copy"></i>
+                      Copy
+                    </button>
+                  </div>
+                </div>
+                <div class="link-bar link-bar-secondary">
+                  <div class="link-bar-header">
                     <div class="row-icon row-icon-amber">
                       <i class="ti ti-lifebuoy"></i>
                     </div>

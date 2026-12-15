@@ -66,6 +66,7 @@
 input,
 textarea,
 #session-link,
+#live-seb-link,
 #seb-help-link,
 #seb-download-link,
 #sidebar-server-url,
@@ -2268,6 +2269,11 @@ body {
 .row-icon-amber {
   background: var(--amber-soft);
   color: var(--amber-text);
+}
+
+.row-icon-blue {
+  background: var(--blue-soft);
+  color: var(--blue-text);
 }
 
 .badge-danger {

@@ -155,40 +155,139 @@
       <div class="nav-panel left">
         <h1 id="session-name"></h1>
         <h1 id="session-time"></h1>
+
+        <div class="ide-menubar" role="menubar" aria-label="IDE Menu">
+          <div class="ide-menu" data-menu="file">
+            <button
+              type="button"
+              class="ide-menu-trigger"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span>File</span>
+            </button>
+            <div class="ide-menu-dropdown" role="menu">
+              <button
+                type="button"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="if (typeof Format === 'function') Format()"
+              >
+                <i class="ti ti-wand"></i>
+                <span>Format Code</span>
+                <span class="ide-menu-kbd">Shift+Alt+F</span>
+              </button>
+              <button
+                type="button"
+                id="wipe-btn"
+                class="ide-menu-item ide-menu-item-danger"
+                role="menuitem"
+                onclick="
+                  Prompt('Are you sure you wanna start over again?', WipeProject)
+                "
+              >
+                <i class="ti ti-trash"></i>
+                <span>Reset Project</span>
+              </button>
+              <div class="ide-menu-sep"></div>
+              <button
+                type="button"
+                id="retry-btn"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="OpenRetryModal()"
+                style="display: none"
+              >
+                <i class="ti ti-rotate-2"></i>
+                <span>Request Retry</span>
+              </button>
+              <button
+                type="button"
+                id="logout-btn"
+                class="ide-menu-item ide-menu-item-danger"
+                role="menuitem"
+                onclick="Prompt('Are you sure you wanna logout?', Logout)"
+              >
+                <i class="ti ti-logout"></i>
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ide-menu" data-menu="view">
+            <button
+              type="button"
+              class="ide-menu-trigger"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span>View</span>
+            </button>
+            <div class="ide-menu-dropdown" role="menu">
+              <button
+                type="button"
+                id="minimize-all-btn"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="ToggleMinimizeAll()"
+                title="Minimize All Windows"
+              >
+                <i class="ti ti-arrows-minimize"></i>
+                <span>Minimize All Windows</span>
+              </button>
+              <button
+                type="button"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="ToggleConsoleDrawer()"
+              >
+                <i class="ti ti-terminal-2"></i>
+                <span>Toggle Console</span>
+              </button>
+              <button
+                type="button"
+                id="refrence-btn"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="ShowRefrence()"
+                title="Toggle Reference"
+              >
+                <i class="ti ti-eye"></i>
+                <span>Toggle Reference</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ide-menu" data-menu="settings">
+            <button
+              type="button"
+              class="ide-menu-trigger"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span>Settings</span>
+            </button>
+            <div class="ide-menu-dropdown" role="menu">
+              <div class="ide-menu-field">
+                <label for="mode-dropdown">Editor Mode</label>
+                <select id="mode-dropdown"></select>
+              </div>
+              <div class="ide-menu-field">
+                <label for="layout-dropdown">Split Layout</label>
+                <select id="layout-dropdown"></select>
+              </div>
+              <div class="ide-menu-field">
+                <label for="theme-dropdown">Theme</label>
+                <select id="theme-dropdown"></select>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div id="minimized-dock" class="nav-panel center"></div>
 
       <div class="nav-panel right">
-        <button id="refrence-btn" onclick="ShowRefrence()" title="Toggle Reference">
-          <i class="ti ti-eye"></i>
-        </button>
-        <button
-          id="minimize-all-btn"
-          onclick="ToggleMinimizeAll()"
-          title="Minimize All Windows"
-        >
-          <i class="ti ti-arrows-minimize"></i>
-        </button>
-        <select id="mode-dropdown"></select>
-        <select id="layout-dropdown"></select>
-        <select id="theme-dropdown"></select>
-        <button
-          id="wipe-btn"
-          onclick="
-            Prompt('Are you sure you wanna start over again?', WipeProject)
-          "
-        >
-          <i class="ti ti-trash"></i>
-        </button>
-        <button
-          id="retry-btn"
-          onclick="OpenRetryModal()"
-          title="Request Retry (Delete Last Submission)"
-          style="display: none"
-        >
-          <i class="ti ti-rotate-2"></i>
-        </button>
         <button
           id="file-upload-btn"
           class="nav-submit-btn"
@@ -198,12 +297,6 @@
           <i class="ti ti-upload"></i>
           <span>Submit</span>
         </button>
-        <button
-          id="logout-btn"
-          onclick="Prompt('Are you sure you wanna logout?', Logout)"
-        >
-          <i class="ti ti-logout"></i>
-        </button>
       </div>
     </nav>
 
@@ -212,7 +305,7 @@
         <div id="html-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[100, 0, 0]">
             <i class="editor-icon ti ti-brand-html5"></i>
-            <span class="editor-name">HTML</span>
+            <span class="editor-name">index.html</span>
             <div class="editor-nav-actions">
               <button
                 type="button"
@@ -238,7 +331,7 @@
         <div id="css-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[0, 100, 0]">
             <i class="editor-icon ti ti-brand-css3"></i>
-            <span class="editor-name">CSS</span>
+            <span class="editor-name">style.css</span>
             <div class="editor-nav-actions">
               <button
                 type="button"
@@ -264,7 +357,7 @@
         <div id="js-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[0, 0, 100]">
             <i class="editor-icon ti ti-brand-javascript"></i>
-            <span class="editor-name">JS</span>
+            <span class="editor-name">script.js</span>
             <div class="editor-nav-actions">
               <button
                 type="button"
@@ -365,6 +458,7 @@
     <script src="/vendor/emmet/emmet-monaco.min.js"></script>
     <script src="/vendor/monaco/vs/loader.js"></script>
     <script src="./src/javascript/overlay.js"></script>
+    <script src="./src/javascript/menubar.js"></script>
     <script src="./src/javascript/layout.js"></script>
     <script src="./src/javascript/run.js"></script>
     <script src="./src/javascript/alert.js"></script>

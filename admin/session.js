@@ -477,6 +477,10 @@ function UpdateLiveNetworkDisplay(net) {
   if (sessionLinkEl) {
     sessionLinkEl.textContent = `http://${net.ip}:${net.port}/editor.html`;
   }
+  const liveSebLinkEl = document.getElementById("live-seb-link");
+  if (liveSebLinkEl) {
+    liveSebLinkEl.textContent = `http://${net.ip}:${net.port}/seb`;
+  }
   const sebHelpLinkEl = document.getElementById("seb-help-link");
   if (sebHelpLinkEl) {
     sebHelpLinkEl.textContent = `http://${net.ip}:${net.port}/seb-help`;

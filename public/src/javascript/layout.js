@@ -385,9 +385,15 @@ function RenderMinimizedDock() {
   const anyPaneOpen =
     available.some((k) => !minimizedPanes[k]) || !minimizedPanes.output;
   if (minAllBtn) {
-    minAllBtn.innerHTML = anyPaneOpen
-      ? `<i class="ti ti-arrows-minimize"></i>`
-      : `<i class="ti ti-arrows-maximize"></i>`;
+    if (minAllBtn.classList.contains("ide-menu-item")) {
+      minAllBtn.innerHTML = anyPaneOpen
+        ? `<i class="ti ti-arrows-minimize"></i><span>Minimize All Windows</span>`
+        : `<i class="ti ti-arrows-maximize"></i><span>Restore All Windows</span>`;
+    } else {
+      minAllBtn.innerHTML = anyPaneOpen
+        ? `<i class="ti ti-arrows-minimize"></i>`
+        : `<i class="ti ti-arrows-maximize"></i>`;
+    }
     minAllBtn.title = anyPaneOpen
       ? "Minimize All Windows"
       : "Restore All Windows";

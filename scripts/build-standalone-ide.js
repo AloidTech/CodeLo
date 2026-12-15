@@ -376,38 +376,30 @@ nav {
   nav {
     height: auto !important;
     min-height: 44px;
-    padding: 6px 10px !important;
-    gap: 6px;
+    padding: 5px 8px !important;
+    gap: 4px;
+    overflow: visible !important;
   }
 
   .nav-panel.left {
-    flex: 0 0 auto;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   #session-name {
-    font-size: 15px !important;
+    font-size: 14px !important;
     white-space: nowrap;
   }
 
   .nav-panel.right {
-    flex: 1 0 100%;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    max-width: 100%;
-    padding-bottom: 1px;
-  }
-
-  .nav-panel.right::-webkit-scrollbar {
-    display: none;
-  }
-
-  .nav-panel.right button,
-  .nav-panel.right select {
-    min-height: 34px;
     flex: 0 0 auto;
-    font-size: 12px;
+    justify-content: flex-end;
+  }
+
+  .nav-panel.right button {
+    min-height: 32px;
+    min-width: 32px;
+    flex: 0 0 auto;
   }
 
   #minimized-dock.nav-panel.center {
@@ -425,12 +417,7 @@ nav {
 
 @media (max-width: 480px) {
   #session-name {
-    font-size: 14px !important;
-  }
-
-  .nav-panel.right select {
-    max-width: 118px;
-    padding: 4px 6px;
+    font-size: 13px !important;
   }
 }
 `;
@@ -475,13 +462,25 @@ function buildStandaloneFeaturesJs() {
   }
 
   function SyncAppFullscreenButton() {
-    var btn = document.getElementById("ide-fullscreen-btn");
-    if (!btn) return;
-    var icon = btn.querySelector("i");
     var isFs = !!document.fullscreenElement;
-    btn.title = isFs ? "Exit Browser Fullscreen" : "Enter Browser Fullscreen";
-    if (icon) {
-      icon.className = isFs ? "ti ti-arrows-minimize" : "ti ti-arrows-maximize";
+    var btn = document.getElementById("ide-fullscreen-btn");
+    if (btn) {
+      var icon = btn.querySelector("i");
+      btn.title = isFs ? "Exit Browser Fullscreen" : "Enter Browser Fullscreen";
+      if (icon) {
+        icon.className = isFs ? "ti ti-arrows-minimize" : "ti ti-arrows-maximize";
+      }
+    }
+    var menuBtn = document.getElementById("ide-fullscreen-menu-btn");
+    if (menuBtn) {
+      var menuIcon = menuBtn.querySelector("i");
+      var menuSpan = menuBtn.querySelector("span");
+      if (menuIcon) {
+        menuIcon.className = isFs ? "ti ti-arrows-minimize" : "ti ti-arrows-maximize";
+      }
+      if (menuSpan) {
+        menuSpan.textContent = isFs ? "Exit Browser Fullscreen" : "Browser Fullscreen";
+      }
     }
   }
 
@@ -687,36 +686,142 @@ function buildStandaloneBodyMarkup() {
     <nav>
       <div class="nav-panel left">
         <h1 id="session-name">CodeLo IDE</h1>
+
+        <div class="ide-menubar" role="menubar" aria-label="IDE Menu">
+          <div class="ide-menu" data-menu="file">
+            <button
+              type="button"
+              class="ide-menu-trigger"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span>File</span>
+            </button>
+            <div class="ide-menu-dropdown" role="menu">
+              <button
+                type="button"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="if (typeof Format === 'function') Format()"
+              >
+                <i class="ti ti-wand"></i>
+                <span>Format Code</span>
+                <span class="ide-menu-kbd">Shift+Alt+F</span>
+              </button>
+              <button
+                type="button"
+                id="wipe-btn"
+                class="ide-menu-item ide-menu-item-danger"
+                role="menuitem"
+                title="Reset Project"
+                onclick="
+                  Prompt('Are you sure you wanna start over again?', WipeProject)
+                "
+              >
+                <i class="ti ti-trash"></i>
+                <span>Reset Project</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ide-menu" data-menu="view">
+            <button
+              type="button"
+              class="ide-menu-trigger"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span>View</span>
+            </button>
+            <div class="ide-menu-dropdown" role="menu">
+              <button
+                type="button"
+                id="minimize-all-btn"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="ToggleMinimizeAll()"
+                title="Minimize All Windows"
+              >
+                <i class="ti ti-arrows-minimize"></i>
+                <span>Minimize All Windows</span>
+              </button>
+              <button
+                type="button"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="ToggleConsoleDrawer()"
+              >
+                <i class="ti ti-terminal-2"></i>
+                <span>Toggle Console</span>
+              </button>
+              <div class="ide-menu-sep"></div>
+              <button
+                type="button"
+                id="ide-fullscreen-menu-btn"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="ToggleAppFullscreen()"
+              >
+                <i class="ti ti-arrows-maximize"></i>
+                <span>Browser Fullscreen</span>
+              </button>
+              <button
+                type="button"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="TogglePreviewFullscreen()"
+              >
+                <i class="ti ti-maximize"></i>
+                <span>Preview Fullscreen</span>
+              </button>
+              <button
+                type="button"
+                class="ide-menu-item"
+                role="menuitem"
+                onclick="PopOutPreview()"
+              >
+                <i class="ti ti-external-link"></i>
+                <span>Pop Out Preview</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ide-menu" data-menu="settings">
+            <button
+              type="button"
+              class="ide-menu-trigger"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span>Settings</span>
+            </button>
+            <div class="ide-menu-dropdown" role="menu">
+              <div class="ide-menu-field">
+                <label for="mode-dropdown">Editor Mode</label>
+                <select id="mode-dropdown"></select>
+              </div>
+              <div class="ide-menu-field">
+                <label for="layout-dropdown">Split Layout</label>
+                <select id="layout-dropdown"></select>
+              </div>
+              <div class="ide-menu-field">
+                <label for="theme-dropdown">Theme</label>
+                <select id="theme-dropdown"></select>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div id="minimized-dock" class="nav-panel center"></div>
 
       <div class="nav-panel right">
         <button
-          id="minimize-all-btn"
-          onclick="ToggleMinimizeAll()"
-          title="Minimize All Windows"
-        >
-          <i class="ti ti-arrows-minimize"></i>
-        </button>
-        <button
           id="ide-fullscreen-btn"
           onclick="ToggleAppFullscreen()"
           title="Enter Browser Fullscreen"
         >
           <i class="ti ti-arrows-maximize"></i>
-        </button>
-        <select id="mode-dropdown"></select>
-        <select id="layout-dropdown"></select>
-        <select id="theme-dropdown"></select>
-        <button
-          id="wipe-btn"
-          title="Reset Project"
-          onclick="
-            Prompt('Are you sure you wanna start over again?', WipeProject)
-          "
-        >
-          <i class="ti ti-trash"></i>
         </button>
       </div>
     </nav>
@@ -726,7 +831,7 @@ function buildStandaloneBodyMarkup() {
         <div id="html-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[100, 0, 0]">
             <i class="editor-icon ti ti-brand-html5"></i>
-            <span class="editor-name">HTML</span>
+            <span class="editor-name">index.html</span>
             <div class="editor-nav-actions">
               <button
                 type="button"
@@ -752,7 +857,7 @@ function buildStandaloneBodyMarkup() {
         <div id="css-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[0, 100, 0]">
             <i class="editor-icon ti ti-brand-css3"></i>
-            <span class="editor-name">CSS</span>
+            <span class="editor-name">style.css</span>
             <div class="editor-nav-actions">
               <button
                 type="button"
@@ -778,7 +883,7 @@ function buildStandaloneBodyMarkup() {
         <div id="js-panel" class="editor vertical layout-el">
           <div class="editor-nav" data-size="[0, 0, 100]">
             <i class="editor-icon ti ti-brand-javascript"></i>
-            <span class="editor-name">JS</span>
+            <span class="editor-name">script.js</span>
             <div class="editor-nav-actions">
               <button
                 type="button"
@@ -993,6 +1098,7 @@ function buildSingleFile(monacoModules) {
 
   const appScripts = [
     readPublic("src/javascript/overlay.js"),
+    readPublic("src/javascript/menubar.js"),
     readPublic("src/javascript/layout.js"),
     readPublic("src/javascript/run.js"),
     readPublic("src/javascript/alert.js"),
@@ -1133,7 +1239,7 @@ function buildSeparatedFiles(monacoModules) {
     path.join(SEPARATED_DIR, "js", "bootstrap.js"),
     `var settings = { autocompleteHtml: true, autocompleteCss: true, autocompleteJs: true };\nvar assets = null;\n`,
   );
-  for (const name of ["overlay.js", "layout.js", "run.js", "alert.js", "prompt.js"]) {
+  for (const name of ["overlay.js", "menubar.js", "layout.js", "run.js", "alert.js", "prompt.js"]) {
     writeFileEnsureDir(
       path.join(SEPARATED_DIR, "js", name),
       readPublic(`src/javascript/${name}`),
@@ -1180,6 +1286,7 @@ ${buildStandaloneBodyMarkup()}
     <script src="./vendor/monaco/vs/loader.js"></script>
     ${monacoModuleTags}
     <script src="./js/overlay.js"></script>
+    <script src="./js/menubar.js"></script>
     <script src="./js/layout.js"></script>
     <script src="./js/run.js"></script>
     <script src="./js/alert.js"></script>

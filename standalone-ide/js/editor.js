@@ -122,10 +122,20 @@ function createMonacoEditorAdapter(containerId, language) {
         return;
       }
       instance.pushUndoStop();
-      instance.executeEdits("codelo-format", [
+      const applied = instance.executeEdits("codelo-format", [
         { range: model.getFullModelRange(), text: next },
       ]);
-      instance.pushUndoStop();
+      if (!applied) {
+        model.pushStackElement();
+        model.pushEditOperations(
+          [],
+          [{ range: model.getFullModelRange(), text: next }],
+          () => null,
+        );
+        model.pushStackElement();
+      } else {
+        instance.pushUndoStop();
+      }
     },
     refresh() {
       if (instance) {
@@ -156,6 +166,7 @@ function createMonacoEditorAdapter(containerId, language) {
       }
     },
     _mount(monaco) {
+      const selfAdapter = this;
       const container = document.getElementById(containerId);
       if (!container) return;
 
@@ -186,6 +197,13 @@ function createMonacoEditorAdapter(containerId, language) {
         ...suggestOpts,
       });
       suppressChange = false;
+
+      instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        if (typeof Format === "function") {
+          const parser = language === "javascript" ? "babel" : language;
+          Format(selfAdapter, parser);
+        }
+      });
 
       instance.onDidChangeModelContent(() => {
         pendingValue = instance.getValue();
@@ -233,7 +251,9 @@ function ApplyMonacoTheme(themeName) {
 
 function ApplyEditorAutocompleteSettings(cfg) {
   if (!cfg) return;
-  htmlEditor.setAutocompleteEnabled(Boolean(cfg.autocompleteHtml));
+  htmlEditor.setAutocompleteEnabled(
+    Boolean(cfg.autocompleteHtml || cfg.autocompleteCss || cfg.autocompleteJs),
+  );
   cssEditor.setAutocompleteEnabled(Boolean(cfg.autocompleteCss));
   jsEditor.setAutocompleteEnabled(Boolean(cfg.autocompleteJs));
 }
@@ -243,9 +263,21 @@ function registerHexColorCompletion(monaco) {
     triggerCharacters: ["#"],
     provideCompletionItems(model, position) {
       const lang = model.getLanguageId();
-      if (typeof settings !== "undefined" && settings) {
+      if (lang === "html") {
+        const htmlText = model.getValue();
+        const offset = model.getOffsetAt(position);
+        const { ranges: jsRanges } = extractEmbeddedJsMask(htmlText);
+        if (isOffsetInsideRanges(offset, jsRanges)) {
+          return { suggestions: [] };
+        }
+        const { ranges: cssRanges } = extractEmbeddedCssMask(htmlText);
+        const inCss = isOffsetInsideRanges(offset, cssRanges);
+        if (typeof settings !== "undefined" && settings) {
+          if (inCss && !settings.autocompleteCss) return { suggestions: [] };
+          if (!inCss && !settings.autocompleteHtml) return { suggestions: [] };
+        }
+      } else if (typeof settings !== "undefined" && settings) {
         if (lang === "css" && !settings.autocompleteCss) return { suggestions: [] };
-        if (lang === "html" && !settings.autocompleteHtml) return { suggestions: [] };
       }
 
       const linePrefix = model.getValueInRange({
@@ -716,7 +748,8 @@ function tokenizeJsSemantic(source) {
       typeIdx = 0;
       modMask = 2; // control
     } else if (JS_RESERVED_KEYWORDS.has(tok.value)) {
-      continue;
+      typeIdx = 0;
+      modMask = 0;
     } else {
       const prev = tokens[idx - 1];
       const next = tokens[idx + 1];
@@ -763,6 +796,171 @@ function tokenizeJsSemantic(source) {
   return new Uint32Array(rawData);
 }
 
+function extractEmbeddedJsMask(htmlText) {
+  const html = String(htmlText || "");
+  const chars = Array.from(html, (ch) =>
+    ch === "\n" || ch === "\r" ? ch : " ",
+  );
+  const ranges = [];
+  const scriptRe = /<script\b([^>]*)>([\s\S]*?)(?:<\/script>|$)/gi;
+  let match;
+
+  while ((match = scriptRe.exec(html)) !== null) {
+    const attrs = match[1] || "";
+    const body = match[2] || "";
+    if (/\bsrc\s*=/i.test(attrs)) continue;
+
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+    if (typeMatch) {
+      const mime = typeMatch[1].trim().toLowerCase();
+      if (
+        mime &&
+        mime !== "text/javascript" &&
+        mime !== "application/javascript" &&
+        mime !== "module"
+      ) {
+        continue;
+      }
+    }
+
+    const gtOffset = match[0].indexOf(">");
+    if (gtOffset === -1) continue;
+    const start = match.index + gtOffset + 1;
+    const end = start + body.length;
+    ranges.push({ start, end });
+    for (let i = start; i < end; i++) {
+      chars[i] = html[i];
+    }
+  }
+
+  return { maskedJs: chars.join(""), ranges };
+}
+
+function extractEmbeddedCssMask(htmlText) {
+  const html = String(htmlText || "");
+  const chars = Array.from(html, (ch) =>
+    ch === "\n" || ch === "\r" ? ch : " ",
+  );
+  const ranges = [];
+  const blockTagRanges = [];
+
+  const scriptSpanRe = /<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi;
+  let sm;
+  while ((sm = scriptSpanRe.exec(html)) !== null) {
+    blockTagRanges.push({ start: sm.index, end: sm.index + sm[0].length });
+  }
+
+  const styleBlockRe = /<style\b([^>]*)>([\s\S]*?)(?:<\/style>|$)/gi;
+  let match;
+  while ((match = styleBlockRe.exec(html)) !== null) {
+    blockTagRanges.push({
+      start: match.index,
+      end: match.index + match[0].length,
+    });
+    const attrs = match[1] || "";
+    const body = match[2] || "";
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+    if (typeMatch) {
+      const mime = typeMatch[1].trim().toLowerCase();
+      if (mime && mime !== "text/css") {
+        continue;
+      }
+    }
+
+    const gtOffset = match[0].indexOf(">");
+    if (gtOffset === -1) continue;
+    const start = match.index + gtOffset + 1;
+    const end = start + body.length;
+    ranges.push({ start, end, kind: "block" });
+    for (let i = start; i < end; i++) {
+      chars[i] = html[i];
+    }
+  }
+
+  const inlineStyleRe = /\bstyle\s*=\s*(["'])([\s\S]*?)(?:\1|$)/gi;
+  let appendCloseBrace = false;
+  while ((match = inlineStyleRe.exec(html)) !== null) {
+    if (isOffsetInsideRanges(match.index, blockTagRanges)) continue;
+    const quote = match[1];
+    const body = match[2] || "";
+    const quoteIdx = html.indexOf(quote, match.index);
+    if (quoteIdx === -1) continue;
+    const valStart = quoteIdx + 1;
+    const valEnd = valStart + body.length;
+    if (valStart >= 2) {
+      chars[valStart - 2] = "*";
+      chars[valStart - 1] = "{";
+      for (let i = valStart; i < valEnd; i++) {
+        chars[i] = html[i];
+      }
+      if (valEnd < chars.length) {
+        if (chars[valEnd] !== "\n" && chars[valEnd] !== "\r") {
+          chars[valEnd] = "}";
+        }
+      } else {
+        appendCloseBrace = true;
+      }
+      ranges.push({ start: valStart, end: valEnd, kind: "inline" });
+    }
+  }
+
+  let maskedCss = chars.join("");
+  if (appendCloseBrace) {
+    maskedCss += "}";
+  }
+
+  return { maskedCss, ranges };
+}
+
+function isOffsetInsideRanges(offset, ranges) {
+  if (!Array.isArray(ranges) || ranges.length === 0) return false;
+  for (const r of ranges) {
+    if (offset >= r.start && offset <= r.end) return true;
+  }
+  return false;
+}
+
+function mapTsCompletionKind(monaco, tsKind) {
+  const K = monaco.languages.CompletionItemKind;
+  switch (tsKind) {
+    case "primitive type":
+    case "keyword":
+      return K.Keyword;
+    case "var":
+    case "local var":
+    case "let":
+    case "const":
+      return K.Variable;
+    case "parameter":
+      return K.Variable;
+    case "property":
+    case "getter":
+    case "setter":
+    case "JSX attribute":
+      return K.Property;
+    case "function":
+    case "local function":
+      return K.Function;
+    case "method":
+      return K.Method;
+    case "class":
+    case "local class":
+    case "type":
+      return K.Class;
+    case "constructor":
+      return K.Constructor;
+    case "interface":
+      return K.Interface;
+    case "module":
+    case "external module name":
+      return K.Module;
+    case "enum":
+      return K.Enum;
+    default:
+      return K.Text;
+  }
+}
+
 function registerJsSemanticHighlighting(monaco) {
   monaco.languages.registerDocumentSemanticTokensProvider("javascript", {
     getLegend() {
@@ -777,6 +975,419 @@ function registerJsSemanticHighlighting(monaco) {
     releaseDocumentSemanticTokens() {},
   });
 }
+
+function registerEmbeddedHtmlJsSupport(monaco) {
+  const embeddedJsModel = monaco.editor.createModel(
+    "",
+    "javascript",
+    monaco.Uri.parse("inmemory://codelo-embedded-script.js"),
+  );
+
+  async function getJsWorkerClient(uri) {
+    if (!monaco.languages.typescript?.getJavaScriptWorker) {
+      return null;
+    }
+    try {
+      const factory = await monaco.languages.typescript.getJavaScriptWorker();
+      return await factory(uri);
+    } catch {
+      await new Promise((r) => setTimeout(r, 120));
+      try {
+        const factory = await monaco.languages.typescript.getJavaScriptWorker();
+        return await factory(uri);
+      } catch {
+        return null;
+      }
+    }
+  }
+
+  const jsProvider = {
+    triggerCharacters: ["."],
+    async provideCompletionItems(model, position) {
+      if (model.isDisposed() || model.getLanguageId() !== "html") {
+        return { suggestions: [] };
+      }
+      if (typeof settings !== "undefined" && settings && !settings.autocompleteJs) {
+        return { suggestions: [] };
+      }
+
+      const htmlText = model.getValue();
+      const offset = model.getOffsetAt(position);
+      const { maskedJs, ranges } = extractEmbeddedJsMask(htmlText);
+      if (!isOffsetInsideRanges(offset, ranges)) {
+        return { suggestions: [] };
+      }
+
+      if (embeddedJsModel.getValue() !== maskedJs) {
+        embeddedJsModel.setValue(maskedJs);
+      }
+
+      const client = await getJsWorkerClient(embeddedJsModel.uri);
+      if (!client || model.isDisposed()) {
+        return { suggestions: [] };
+      }
+      const info = await client.getCompletionsAtPosition(
+        embeddedJsModel.uri.toString(),
+        offset,
+      );
+      if (!info || !Array.isArray(info.entries) || model.isDisposed()) {
+        return { suggestions: [] };
+      }
+
+      const word = model.getWordUntilPosition(position);
+      const defaultRange = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+
+      const suggestions = info.entries.map((entry) => {
+        let range = defaultRange;
+        if (entry.replacementSpan) {
+          const startPos = embeddedJsModel.getPositionAt(entry.replacementSpan.start);
+          const endPos = embeddedJsModel.getPositionAt(
+            entry.replacementSpan.start + entry.replacementSpan.length,
+          );
+          range = new monaco.Range(
+            startPos.lineNumber,
+            startPos.column,
+            endPos.lineNumber,
+            endPos.column,
+          );
+        }
+        const tags = [];
+        if (
+          entry.kindModifiers !== undefined &&
+          String(entry.kindModifiers).includes("deprecated")
+        ) {
+          tags.push(monaco.languages.CompletionItemTag.Deprecated);
+        }
+        return {
+          label: entry.name,
+          insertText: entry.name,
+          sortText: entry.sortText,
+          kind: mapTsCompletionKind(monaco, entry.kind),
+          tags,
+          range,
+          _embeddedOffset: offset,
+        };
+      });
+
+      return { suggestions };
+    },
+    async resolveCompletionItem(item) {
+      if (typeof item?._embeddedOffset !== "number") {
+        return item;
+      }
+      const client = await getJsWorkerClient(embeddedJsModel.uri);
+      if (!client) return item;
+      const details = await client.getCompletionEntryDetails(
+        embeddedJsModel.uri.toString(),
+        item._embeddedOffset,
+        typeof item.label === "string" ? item.label : item.label?.label,
+      );
+      if (!details) return item;
+      const detailText = Array.isArray(details.displayParts)
+        ? details.displayParts.map((p) => p.text).join("")
+        : "";
+      const docText = Array.isArray(details.documentation)
+        ? details.documentation.map((p) => p.text).join("")
+        : "";
+      return {
+        ...item,
+        detail: detailText || item.detail,
+        documentation: docText ? { value: docText } : item.documentation,
+      };
+    },
+  };
+
+  monaco.languages.registerCompletionItemProvider("html", jsProvider);
+  monaco.languages.registerCompletionItemProvider("javascript", jsProvider);
+
+  setTimeout(() => {
+    getJsWorkerClient(embeddedJsModel.uri).catch(() => {});
+  }, 300);
+
+  monaco.languages.registerDocumentSemanticTokensProvider("html", {
+    getLegend() {
+      return JS_SEMANTIC_LEGEND;
+    },
+    provideDocumentSemanticTokens(model) {
+      const { maskedJs, ranges } = extractEmbeddedJsMask(model.getValue());
+      if (ranges.length === 0) {
+        return { data: new Uint32Array(0), resultId: null };
+      }
+      return {
+        data: tokenizeJsSemantic(maskedJs),
+        resultId: null,
+      };
+    },
+    releaseDocumentSemanticTokens() {},
+  });
+}
+
+function mapLspCompletionKind(monaco, lspKind) {
+  const K = monaco.languages.CompletionItemKind;
+  switch (lspKind) {
+    case 1:
+      return K.Text;
+    case 2:
+      return K.Method;
+    case 3:
+      return K.Function;
+    case 4:
+      return K.Constructor;
+    case 5:
+      return K.Field;
+    case 6:
+      return K.Variable;
+    case 7:
+      return K.Class;
+    case 8:
+      return K.Interface;
+    case 9:
+      return K.Module;
+    case 10:
+      return K.Property;
+    case 11:
+      return K.Unit;
+    case 12:
+      return K.Value;
+    case 13:
+      return K.Enum;
+    case 14:
+      return K.Keyword;
+    case 15:
+      return K.Snippet;
+    case 16:
+      return K.Color;
+    case 17:
+      return K.File;
+    case 18:
+      return K.Reference;
+    default:
+      return K.Property;
+  }
+}
+
+function lspRangeToMonaco(monaco, r) {
+  return new monaco.Range(
+    r.start.line + 1,
+    r.start.character + 1,
+    r.end.line + 1,
+    r.end.character + 1,
+  );
+}
+
+function registerEmbeddedHtmlCssSupport(monaco) {
+  const embeddedCssModel = monaco.editor.createModel(
+    "",
+    "css",
+    monaco.Uri.parse("inmemory://codelo-embedded-style.css"),
+  );
+
+  let cssWorkerManagerPromise = null;
+
+  function getCssWorkerClient(uri) {
+    if (!cssWorkerManagerPromise) {
+      cssWorkerManagerPromise = new Promise((resolve) => {
+        if (typeof require === "function") {
+          try {
+            require(
+              ["vs/cssMode-DpEkhVlW"],
+              (cssMode) => {
+                const defaults = monaco.languages.css?.cssDefaults;
+                if (cssMode?.WorkerManager && defaults) {
+                  resolve(new cssMode.WorkerManager(defaults));
+                } else {
+                  resolve(null);
+                }
+              },
+              () => resolve(null),
+            );
+          } catch {
+            resolve(null);
+          }
+        } else {
+          resolve(null);
+        }
+      });
+    }
+    return cssWorkerManagerPromise.then((wm) =>
+      wm ? wm.getLanguageServiceWorker(uri) : null,
+    );
+  }
+
+  const cssProvider = {
+    triggerCharacters: ["/", "-", ":", " "],
+    async provideCompletionItems(model, position) {
+      if (model.isDisposed() || model.getLanguageId() !== "html") {
+        return { suggestions: [] };
+      }
+      if (typeof settings !== "undefined" && settings && !settings.autocompleteCss) {
+        return { suggestions: [] };
+      }
+
+      const htmlText = model.getValue();
+      const offset = model.getOffsetAt(position);
+      const { maskedCss, ranges } = extractEmbeddedCssMask(htmlText);
+      if (!isOffsetInsideRanges(offset, ranges)) {
+        return { suggestions: [] };
+      }
+
+      if (embeddedCssModel.getValue() !== maskedCss) {
+        embeddedCssModel.setValue(maskedCss);
+      }
+
+      const client = await getCssWorkerClient(embeddedCssModel.uri);
+      if (!client || model.isDisposed()) {
+        return { suggestions: [] };
+      }
+
+      const list = await client.doComplete(embeddedCssModel.uri.toString(), {
+        line: position.lineNumber - 1,
+        character: position.column - 1,
+      });
+      if (!list || !Array.isArray(list.items) || model.isDisposed()) {
+        return { suggestions: [] };
+      }
+
+      const word = model.getWordUntilPosition(position);
+      const defaultRange = new monaco.Range(
+        position.lineNumber,
+        word.startColumn,
+        position.lineNumber,
+        word.endColumn,
+      );
+
+      const suggestions = list.items.map((d) => {
+        const item = {
+          label: d.label,
+          insertText: d.insertText || d.label,
+          sortText: d.sortText,
+          filterText: d.filterText,
+          documentation: d.documentation,
+          detail: d.detail,
+          range: defaultRange,
+          kind: mapLspCompletionKind(monaco, d.kind),
+        };
+        if (d.textEdit) {
+          if (d.textEdit.insert && d.textEdit.replace) {
+            item.range = {
+              insert: lspRangeToMonaco(monaco, d.textEdit.insert),
+              replace: lspRangeToMonaco(monaco, d.textEdit.replace),
+            };
+          } else if (d.textEdit.range) {
+            item.range = lspRangeToMonaco(monaco, d.textEdit.range);
+          }
+          item.insertText = d.textEdit.newText;
+        }
+        if (d.insertTextFormat === 2) {
+          item.insertTextRules =
+            monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+        }
+        if (Array.isArray(d.additionalTextEdits)) {
+          item.additionalTextEdits = d.additionalTextEdits.map((ed) => ({
+            range: lspRangeToMonaco(monaco, ed.range),
+            text: ed.newText,
+          }));
+        }
+        if (d.command && d.command.command === "editor.action.triggerSuggest") {
+          item.command = {
+            id: d.command.command,
+            title: d.command.title,
+            arguments: d.command.arguments,
+          };
+        }
+        return item;
+      });
+
+      return { isIncomplete: Boolean(list.isIncomplete), suggestions };
+    },
+  };
+
+  monaco.languages.registerCompletionItemProvider("html", cssProvider);
+  monaco.languages.registerCompletionItemProvider("css", cssProvider);
+
+  const colorProvider = {
+    async provideDocumentColors(model) {
+      if (model.isDisposed() || model.getLanguageId() !== "html") {
+        return [];
+      }
+      const { maskedCss, ranges } = extractEmbeddedCssMask(model.getValue());
+      if (ranges.length === 0) {
+        return [];
+      }
+      if (embeddedCssModel.getValue() !== maskedCss) {
+        embeddedCssModel.setValue(maskedCss);
+      }
+      const client = await getCssWorkerClient(embeddedCssModel.uri);
+      if (!client || model.isDisposed()) return [];
+      const colors = await client.findDocumentColors(
+        embeddedCssModel.uri.toString(),
+      );
+      if (!Array.isArray(colors) || model.isDisposed()) return [];
+      return colors.map((c) => ({
+        color: c.color,
+        range: lspRangeToMonaco(monaco, c.range),
+      }));
+    },
+    async provideColorPresentations(model, colorInfo) {
+      if (model.isDisposed() || model.getLanguageId() !== "html") {
+        return [];
+      }
+      const { maskedCss, ranges } = extractEmbeddedCssMask(model.getValue());
+      if (ranges.length === 0) return [];
+      if (embeddedCssModel.getValue() !== maskedCss) {
+        embeddedCssModel.setValue(maskedCss);
+      }
+      const client = await getCssWorkerClient(embeddedCssModel.uri);
+      if (!client || model.isDisposed()) return [];
+      const lspRange = {
+        start: {
+          line: colorInfo.range.startLineNumber - 1,
+          character: colorInfo.range.startColumn - 1,
+        },
+        end: {
+          line: colorInfo.range.endLineNumber - 1,
+          character: colorInfo.range.endColumn - 1,
+        },
+      };
+      const presentations = await client.getColorPresentations(
+        embeddedCssModel.uri.toString(),
+        colorInfo.color,
+        lspRange,
+      );
+      if (!Array.isArray(presentations)) return [];
+      return presentations.map((p) => {
+        const res = { label: p.label };
+        if (p.textEdit) {
+          res.textEdit = {
+            range: lspRangeToMonaco(monaco, p.textEdit.range),
+            text: p.textEdit.newText,
+          };
+        }
+        if (Array.isArray(p.additionalTextEdits)) {
+          res.additionalTextEdits = p.additionalTextEdits.map((ed) => ({
+            range: lspRangeToMonaco(monaco, ed.range),
+            text: ed.newText,
+          }));
+        }
+        return res;
+      });
+    },
+  };
+
+  monaco.languages.registerColorProvider("html", colorProvider);
+  monaco.languages.registerColorProvider("css", colorProvider);
+
+  setTimeout(() => {
+    getCssWorkerClient(embeddedCssModel.uri).catch(() => {});
+  }, 400);
+}
+
+GetFromLocalStorage();
 
 if (typeof require === "function" && typeof require.config === "function") {
   require(["vs/editor/editor.main"], function (monaco) {
@@ -886,6 +1497,8 @@ if (typeof require === "function" && typeof require.config === "function") {
 
     registerHexColorCompletion(monaco);
     registerJsSemanticHighlighting(monaco);
+    registerEmbeddedHtmlJsSupport(monaco);
+    registerEmbeddedHtmlCssSupport(monaco);
 
     htmlEditor._mount(monaco);
     cssEditor._mount(monaco);
@@ -980,8 +1593,6 @@ function GetSubmissionPayload() {
   };
 }
 
-GetFromLocalStorage();
-
 function GetFromLocalStorage() {
   const isMixed =
     typeof modeDropdown !== "undefined" &&
@@ -991,8 +1602,12 @@ function GetFromLocalStorage() {
   const savedHtml = localStorage.getItem("htmlCode");
   const savedCss = localStorage.getItem("cssCode");
   const savedJs = localStorage.getItem("jsCode");
+  const allEmpty =
+    !(savedHtml || "").trim() &&
+    !(savedCss || "").trim() &&
+    !(savedJs || "").trim();
 
-  if (savedHtml === null) {
+  if (savedHtml === null || allEmpty) {
     htmlEditor.setValue(
       isMixed ? VSCODE_MIXED_BOILERPLATE : VSCODE_HTML_BOILERPLATE,
     );
@@ -1000,13 +1615,13 @@ function GetFromLocalStorage() {
     htmlEditor.setValue(savedHtml);
   }
 
-  if (savedCss === null) {
+  if (savedCss === null || allEmpty) {
     cssEditor.setValue(isMixed ? "" : DEFAULT_CSS_BOILERPLATE);
   } else {
     cssEditor.setValue(savedCss);
   }
 
-  if (savedJs === null) {
+  if (savedJs === null || allEmpty) {
     jsEditor.setValue(isMixed ? "" : DEFAULT_JS_BOILERPLATE);
   } else {
     jsEditor.setValue(savedJs);
@@ -1160,13 +1775,17 @@ async function Format(editor, parser) {
   if (typeof prettier === "undefined" || typeof prettierPlugins === "undefined") {
     return;
   }
+  const pluginsList = Array.isArray(prettierPlugins)
+    ? prettierPlugins
+    : Object.values(prettierPlugins);
   let formatted;
   try {
     formatted = await prettier.format(editor.getValue(), {
       parser: parser,
-      plugins: prettierPlugins,
+      plugins: pluginsList,
     });
   } catch (err) {
+    console.warn("Format skipped:", err?.message || err);
     return;
   }
   const cursor = editor.getCursor();
@@ -1181,13 +1800,27 @@ async function Format(editor, parser) {
   }
 }
 
+function getFocusedEditorEntry() {
+  const activeEl = document.activeElement;
+  if (!activeEl) return null;
+  const entries = [
+    { id: "editor-html", editor: htmlEditor, parser: "html" },
+    { id: "editor-css", editor: cssEditor, parser: "css" },
+    { id: "editor-js", editor: jsEditor, parser: "babel" },
+  ];
+  for (const entry of entries) {
+    const container = document.getElementById(entry.id);
+    if (container && container.contains(activeEl)) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 async function FormatActiveEditor() {
-  if (htmlEditor.hasTextFocus()) {
-    await Format(htmlEditor, "html");
-  } else if (cssEditor.hasTextFocus()) {
-    await Format(cssEditor, "css");
-  } else if (jsEditor.hasTextFocus()) {
-    await Format(jsEditor, "babel");
+  const active = getFocusedEditorEntry();
+  if (active) {
+    await Format(active.editor, active.parser);
   }
 }
 
@@ -1197,7 +1830,7 @@ window.addEventListener(
     if (
       (e.ctrlKey || e.metaKey) &&
       !e.altKey &&
-      String(e.key || "").toLowerCase() === "s"
+      (String(e.key || "").toLowerCase() === "s" || e.code === "KeyS")
     ) {
       e.preventDefault();
       e.stopPropagation();
