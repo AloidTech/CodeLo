@@ -111,6 +111,14 @@ function createMonacoEditorAdapter(containerId, language) {
     hasTextFocus() {
       return Boolean(instance && instance.hasTextFocus());
     },
+    focus() {
+      if (instance) {
+        instance.focus();
+      }
+    },
+    getInstance() {
+      return instance;
+    },
     applyFormattedValue(val) {
       const next = String(val ?? "");
       pendingValue = next;
@@ -1646,7 +1654,12 @@ function WipeProject() {
       htmlEditor.setValue(htmlCode);
       cssEditor.setValue("");
       jsEditor.setValue("");
-      if (!/<head\b|<body\b|<html\b/i.test(htmlCode)) {
+      if (
+        !/<head\b|<body\b|<html\b/i.test(htmlCode) ||
+        /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/|\/)?style\.css(?:\?[^"']*)?["']|<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/|\/)?script\.js(?:\?[^"']*)?["']/i.test(
+          htmlCode,
+        )
+      ) {
         SetFullPage();
       }
     } else {
@@ -1683,45 +1696,55 @@ function SetFullPage() {
   const css = cssEditor.getValue();
   const js = jsEditor.getValue();
 
-  const styleLinkRe = /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/)?style\.css["'][^>]*\/?>/i;
-  const scriptSrcRe = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?script\.js["'][^>]*>\s*<\/script>/i;
+  const styleLinkRe =
+    /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/|\/)?style\.css(?:\?[^"']*)?["'][^>]*\/?>/gi;
+  const scriptSrcRe =
+    /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/|\/)?script\.js(?:\?[^"']*)?["'][^>]*>[\s\S]*?<\/script>/gi;
 
   if (/<head\b/i.test(html) && /<body\b/i.test(html)) {
-    if (styleLinkRe.test(html)) {
-      html = html.replace(
-        styleLinkRe,
-        css.trim() ? `<style>\n${css}\n</style>` : "",
-      );
+    if (html.search(styleLinkRe) !== -1) {
+      let replacedFirstStyle = false;
+      html = html.replace(styleLinkRe, () => {
+        if (!replacedFirstStyle && css.trim()) {
+          replacedFirstStyle = true;
+          return `<style>\n${css}\n</style>`;
+        }
+        return "";
+      });
     } else if (css.trim()) {
       if (/<style\b[^>]*>[\s\S]*?<\/style>/i.test(html)) {
         html = html.replace(
           /<style\b[^>]*>[\s\S]*?<\/style>/i,
-          `<style>\n${css}\n</style>`,
+          () => `<style>\n${css}\n</style>`,
         );
       } else {
         html = html.replace(
           /<\/head>/i,
-          `  <style>\n${css}\n  </style>\n</head>`,
+          () => `  <style>\n${css}\n  </style>\n</head>`,
         );
       }
     }
 
     const safeJs = js.replace(/<\/script>/gi, "<\\/script>");
-    if (scriptSrcRe.test(html)) {
-      html = html.replace(
-        scriptSrcRe,
-        js.trim() ? `<script>\n${safeJs}\n</script>` : "",
-      );
+    if (html.search(scriptSrcRe) !== -1) {
+      let replacedFirstScript = false;
+      html = html.replace(scriptSrcRe, () => {
+        if (!replacedFirstScript && js.trim()) {
+          replacedFirstScript = true;
+          return `<script>\n${safeJs}\n</script>`;
+        }
+        return "";
+      });
     } else if (js.trim()) {
       if (/<script\b[^>]*>[\s\S]*?<\/script>/i.test(html)) {
         html = html.replace(
           /<script\b[^>]*>[\s\S]*?<\/script>/i,
-          `<script>\n${safeJs}\n</script>`,
+          () => `<script>\n${safeJs}\n</script>`,
         );
       } else {
         html = html.replace(
           /<\/body>/i,
-          `  <script>\n${safeJs}\n  </script>\n</body>`,
+          () => `  <script>\n${safeJs}\n  </script>\n</body>`,
         );
       }
     }
@@ -1800,29 +1823,215 @@ async function Format(editor, parser) {
   }
 }
 
-function getFocusedEditorEntry() {
-  const activeEl = document.activeElement;
-  if (!activeEl) return null;
+function getFocusedEditorEntry(fallbackToActiveTab = false) {
   const entries = [
-    { id: "editor-html", editor: htmlEditor, parser: "html" },
-    { id: "editor-css", editor: cssEditor, parser: "css" },
-    { id: "editor-js", editor: jsEditor, parser: "babel" },
+    { key: "html", id: "editor-html", editor: htmlEditor, parser: "html" },
+    { key: "css", id: "editor-css", editor: cssEditor, parser: "css" },
+    { key: "js", id: "editor-js", editor: jsEditor, parser: "babel" },
   ];
-  for (const entry of entries) {
-    const container = document.getElementById(entry.id);
-    if (container && container.contains(activeEl)) {
-      return entry;
+  const activeEl = document.activeElement;
+  if (activeEl) {
+    for (const entry of entries) {
+      const container = document.getElementById(entry.id);
+      if (container && container.contains(activeEl)) {
+        return entry;
+      }
     }
+  }
+  if (fallbackToActiveTab) {
+    const activeTab =
+      typeof GetActiveEditorTab === "function" ? GetActiveEditorTab() : "html";
+    return entries.find((e) => e.key === activeTab) || entries[0];
   }
   return null;
 }
 
 async function FormatActiveEditor() {
-  const active = getFocusedEditorEntry();
+  const active = getFocusedEditorEntry(true);
   if (active) {
     await Format(active.editor, active.parser);
   }
 }
+
+(function installSebIsolatedClipboardBridge() {
+  function isSebClipboardPresent() {
+    return Boolean(
+      typeof window !== "undefined" &&
+        window.SafeExamBrowser &&
+        window.SafeExamBrowser.clipboard,
+    );
+  }
+
+  function findMonacoEntryForTarget(target) {
+    const entries = [
+      { id: "editor-html", editor: htmlEditor },
+      { id: "editor-css", editor: cssEditor },
+      { id: "editor-js", editor: jsEditor },
+    ];
+    const nodes = [target, document.activeElement].filter(Boolean);
+    for (const node of nodes) {
+      if (!(node instanceof Node)) continue;
+      for (const entry of entries) {
+        const container = document.getElementById(entry.id);
+        if (container && container.contains(node)) {
+          return entry.editor.getInstance();
+        }
+      }
+    }
+    return null;
+  }
+
+  function writeSebClipboard(text) {
+    const clip = window.SafeExamBrowser?.clipboard;
+    if (!clip) return;
+    if (typeof clip.clear === "function") clip.clear();
+    clip.ranges = [];
+    clip.text = String(text ?? "");
+    if (
+      typeof window.CefSharp?.PostMessage === "function" &&
+      typeof clip.getContentEncoded === "function"
+    ) {
+      try {
+        window.CefSharp.PostMessage({
+          Type: "Clipboard",
+          Id: clip.id,
+          Content: clip.getContentEncoded(),
+        });
+      } catch {}
+    }
+  }
+
+  function readSebClipboard() {
+    return String(window.SafeExamBrowser?.clipboard?.text ?? "");
+  }
+
+  function sebMonacoCopy(instance) {
+    const model = instance?.getModel();
+    const selections = instance?.getSelections();
+    if (!model || !selections || selections.length === 0) return false;
+    const eol = model.getEOL();
+    const parts = selections.map((sel) => {
+      if (sel.isEmpty()) {
+        return model.getLineContent(sel.positionLineNumber) + eol;
+      }
+      return model.getValueInRange(sel);
+    });
+    const text = parts.join(eol);
+    writeSebClipboard(text);
+    return true;
+  }
+
+  function sebMonacoCut(instance) {
+    const model = instance?.getModel();
+    const selections = instance?.getSelections();
+    if (!model || !selections || selections.length === 0) return false;
+    if (!sebMonacoCopy(instance)) return false;
+
+    const edits = selections.map((sel) => {
+      if (!sel.isEmpty()) {
+        return { range: sel, text: "", forceMoveMarkers: true };
+      }
+      const lineNum = sel.positionLineNumber;
+      const maxCol = model.getLineMaxColumn(lineNum);
+      const nextLine = lineNum + 1 <= model.getLineCount() ? lineNum + 1 : lineNum;
+      const endCol = nextLine > lineNum ? 1 : maxCol;
+      return {
+        range: {
+          startLineNumber: lineNum,
+          startColumn: 1,
+          endLineNumber: nextLine,
+          endColumn: endCol,
+        },
+        text: "",
+        forceMoveMarkers: true,
+      };
+    });
+
+    instance.pushUndoStop();
+    instance.executeEdits("seb-cut", edits);
+    instance.pushUndoStop();
+    return true;
+  }
+
+  function sebMonacoPaste(instance) {
+    const model = instance?.getModel();
+    const selections = instance?.getSelections();
+    if (!model || !selections || selections.length === 0) return false;
+    const text = readSebClipboard();
+    if (text === "") return true;
+
+    const edits = selections.map((sel) => ({
+      range: sel,
+      text,
+      forceMoveMarkers: true,
+    }));
+
+    instance.pushUndoStop();
+    instance.executeEdits("seb-paste", edits);
+    instance.pushUndoStop();
+    return true;
+  }
+
+  window.addEventListener(
+    "copy",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+      sebMonacoCopy(instance);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "cut",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+      sebMonacoCut(instance);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "paste",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+      sebMonacoPaste(instance);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const key = String(e.key || "").toLowerCase();
+      if (key !== "c" && key !== "x" && key !== "v") return;
+
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+
+      if (key === "c") sebMonacoCopy(instance);
+      else if (key === "x") sebMonacoCut(instance);
+      else if (key === "v") sebMonacoPaste(instance);
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+})();
 
 window.addEventListener(
   "keydown",

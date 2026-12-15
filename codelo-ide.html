@@ -191,6 +191,42 @@ nav h1 {
   flex-shrink: 0;
 }
 
+.nav-ref-btn {
+  aspect-ratio: auto !important;
+  padding: 0 12px !important;
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-button);
+  color: var(--fg-nav-title);
+  border: 1px solid var(--border, var(--rule, rgba(128, 128, 128, 0.28)));
+  border-radius: 5px;
+  font-weight: 500;
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.nav-ref-btn:hover {
+  background: var(--bg-gutter-hover, rgba(128, 128, 128, 0.18));
+  border-color: var(--nav-hover-outline, var(--accent, #007acc));
+  outline: none;
+}
+
+.nav-ref-btn.active {
+  background: var(--bg-gutter-hover, rgba(0, 122, 204, 0.18));
+  border-color: var(--accent, var(--nav-hover-outline, #007acc));
+  color: var(--fg-nav-title);
+}
+
+.nav-ref-btn i,
+.nav-ref-btn span {
+  color: inherit;
+  height: auto !important;
+  line-height: 1;
+}
+
 .nav-submit-btn {
   aspect-ratio: auto !important;
   padding: 0 12px !important;
@@ -236,17 +272,142 @@ nav h1 {
 
 #editor-panel {
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   user-select: none;
   background-color: var(--bg-editor);
 }
 
-#editor-panel.horizontal {
-  flex-direction: row;
-}
-
+#editor-panel.horizontal,
 #editor-panel.vertical {
   flex-direction: column;
+}
+
+.vscode-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  height: 36px;
+  flex-shrink: 0;
+  background-color: var(--bg-nav);
+  border-bottom: 1px solid var(--border, var(--rule, rgba(128, 128, 128, 0.25)));
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  user-select: none;
+}
+
+.vscode-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.vscode-tabs-list {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+}
+
+.vscode-tab {
+  aspect-ratio: auto !important;
+  height: 100%;
+  padding: 0 14px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  color: var(--fg-nav-buttons, #969696);
+  font-size: 12.5px;
+  font-weight: 500;
+  border-right: 1px solid var(--border, var(--rule, rgba(128, 128, 128, 0.2)));
+  border-top: 2px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.vscode-tab:hover {
+  background: rgba(128, 128, 128, 0.1);
+  color: var(--fg-nav-title);
+  outline: none;
+}
+
+.vscode-tab.active {
+  background: var(--bg-editor);
+  color: var(--fg-nav-title);
+  border-top-color: var(--accent, var(--nav-hover-outline, #007acc));
+}
+
+.vscode-tab i,
+.vscode-tab span {
+  height: auto !important;
+  line-height: 1;
+}
+
+.tab-icon {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.tab-icon-html {
+  color: #e37933 !important;
+}
+
+.tab-icon-css {
+  color: #519aba !important;
+}
+
+.tab-icon-js {
+  color: #cbcb41 !important;
+}
+
+.vscode-tabs-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.vscode-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  background: var(--bg-editor);
+  color: var(--text-muted, #858585);
+  font-size: 11.5px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+  overflow: hidden;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.vscode-breadcrumb .breadcrumb-sep {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.vscode-breadcrumb #breadcrumb-filename {
+  color: var(--text-primary);
+}
+
+.vscode-editor-stack {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.vscode-editor-stack > .editor {
+  flex: 1;
+  width: 100%;
+  height: 100%;
 }
 
 .editor {
@@ -52057,34 +52218,61 @@ document.addEventListener("keydown", (event) => {
 const layoutDropdown = document.getElementById("layout-dropdown");
 const modeDropdown = document.getElementById("mode-dropdown");
 
-const layouts = [{ layout: "horizontal" }, { layout: "vertical" }];
+const layouts = [{ layout: "vertical" }, { layout: "horizontal" }];
 
 const modes = [
   { mode: "seperate", editorSize: [33, 33, 34], gutterSize: 8 },
   { mode: "html mixed", editorSize: [100, 0, 0], gutterSize: 0 },
 ];
 
+const EDITOR_TAB_META = {
+  html: {
+    panelId: "html-panel",
+    tabId: "tab-html",
+    file: "index.html",
+    icon: "ti-brand-html5",
+    iconClass: "tab-icon-html",
+  },
+  css: {
+    panelId: "css-panel",
+    tabId: "tab-css",
+    file: "style.css",
+    icon: "ti-brand-css3",
+    iconClass: "tab-icon-css",
+  },
+  js: {
+    panelId: "js-panel",
+    tabId: "tab-js",
+    file: "script.js",
+    icon: "ti-brand-javascript",
+    iconClass: "tab-icon-js",
+  },
+};
+
 const PANE_META = {
-  html: { id: "html-panel", label: "HTML", icon: "ti-brand-html5" },
-  css: { id: "css-panel", label: "CSS", icon: "ti-brand-css3" },
-  js: { id: "js-panel", label: "JS", icon: "ti-brand-javascript" },
+  editor: { id: "editor-panel", label: "Editor", icon: "ti-code" },
   output: { id: "output-panel", label: "Output", icon: "ti-browser" },
 };
 
 const minimizedPanes = {
-  html: false,
-  css: false,
-  js: false,
+  editor: false,
   output: false,
 };
 
-let editorSplit = null;
+let activeEditorTab = localStorage.getItem("activeEditorTab") || "html";
+if (!EDITOR_TAB_META[activeEditorTab]) {
+  activeEditorTab = "html";
+}
+
 let mainSplit = null;
 
-const editorNavs = document.querySelectorAll("#editor-panel .editor-nav");
-editorNavs.forEach((nav) => {
-  nav.addEventListener("dblclick", () => SetEditorSize(nav));
-});
+const tabsBarEl = document.getElementById("editor-tabs-bar");
+if (tabsBarEl) {
+  tabsBarEl.addEventListener("dblclick", (e) => {
+    if (e.target.closest("button")) return;
+    ToggleMaximizePane("editor");
+  });
+}
 
 const outputNav = document.getElementById("output-nav");
 if (outputNav) {
@@ -52112,22 +52300,22 @@ layoutDropdown.addEventListener("change", () => {
 });
 
 modeDropdown.addEventListener("change", () => {
-  if (modeDropdown.value.toLowerCase() === "html mixed") {
+  const isMixed = modeDropdown.value.toLowerCase() === "html mixed";
+  if (isMixed) {
     SetFullPage();
+    activeEditorTab = "html";
   } else {
     SeperateCode();
   }
-  minimizedPanes.html = false;
-  minimizedPanes.css = false;
-  minimizedPanes.js = false;
+  minimizedPanes.editor = false;
   updateLayout();
 });
 
 window.addEventListener("DOMContentLoaded", updateLayout);
 
-const savedIndex = localStorage.getItem("layoutIndex");
-const index = savedIndex == null ? 0 : savedIndex;
-layoutDropdown.selectedIndex = index;
+const savedLayoutMode = (localStorage.getItem("layoutMode") || "vertical").toLowerCase();
+const initialLayoutIdx = layouts.findIndex((l) => l.layout === savedLayoutMode);
+layoutDropdown.selectedIndex = initialLayoutIdx >= 0 ? initialLayoutIdx : 0;
 
 const savedModeIndex = localStorage.getItem("modeIndex");
 const modeIndex = savedModeIndex == null ? 0 : savedModeIndex;
@@ -52148,6 +52336,65 @@ function getAvailableEditorKeys() {
   return modeType.mode === "html mixed" ? ["html"] : ["html", "css", "js"];
 }
 
+function GetActiveEditorTab() {
+  return activeEditorTab;
+}
+window.GetActiveEditorTab = GetActiveEditorTab;
+
+function SwitchEditorTab(tabKey, options = {}) {
+  const { focus = true } = options;
+  const available = getAvailableEditorKeys();
+  const nextTab = available.includes(tabKey) ? tabKey : available[0] || "html";
+  activeEditorTab = nextTab;
+  localStorage.setItem("activeEditorTab", nextTab);
+
+  for (const key of ["html", "css", "js"]) {
+    const meta = EDITOR_TAB_META[key];
+    const tabBtn = document.getElementById(meta.tabId);
+    const panelEl = document.getElementById(meta.panelId);
+    const isAvailable = available.includes(key);
+    const isActive = isAvailable && key === nextTab;
+
+    if (tabBtn) {
+      tabBtn.style.display = isAvailable ? "inline-flex" : "none";
+      tabBtn.classList.toggle("active", isActive);
+      tabBtn.setAttribute("aria-selected", isActive ? "true" : "false");
+    }
+    if (panelEl) {
+      panelEl.style.display = isActive ? "flex" : "none";
+      panelEl.style.width = isActive ? "100%" : "";
+      panelEl.style.height = isActive ? "100%" : "";
+    }
+  }
+
+  const activeMeta = EDITOR_TAB_META[nextTab];
+  const breadcrumbIcon = document.getElementById("breadcrumb-icon");
+  const breadcrumbFile = document.getElementById("breadcrumb-filename");
+  if (breadcrumbIcon && activeMeta) {
+    breadcrumbIcon.className = `ti ${activeMeta.icon} tab-icon ${activeMeta.iconClass}`;
+  }
+  if (breadcrumbFile && activeMeta) {
+    breadcrumbFile.textContent = activeMeta.file;
+  }
+
+  if (typeof RefreshEditors === "function") {
+    RefreshEditors();
+  }
+
+  if (focus) {
+    const adapter =
+      nextTab === "css"
+        ? typeof cssEditor !== "undefined" && cssEditor
+        : nextTab === "js"
+          ? typeof jsEditor !== "undefined" && jsEditor
+          : typeof htmlEditor !== "undefined" && htmlEditor;
+    if (adapter && typeof adapter.focus === "function") {
+      adapter.focus();
+    }
+  }
+}
+window.SwitchEditorTab = SwitchEditorTab;
+
 function setDraggingState(isDragging) {
   document.body.classList.toggle("dragging-split", isDragging);
   if (!isDragging && typeof RefreshEditors === "function") {
@@ -52156,18 +52403,18 @@ function setDraggingState(isDragging) {
 }
 
 function destroySplits() {
-  if (editorSplit) {
-    editorSplit.destroy();
-    editorSplit = null;
-  }
   if (mainSplit) {
     mainSplit.destroy();
     mainSplit = null;
   }
 }
 
+function normalizePaneKey(pane) {
+  if (pane === "html" || pane === "css" || pane === "js") return "editor";
+  return pane;
+}
+
 function applyPaneVisibilityAndSplits() {
-  const modeType = getCurrentMode();
   const layoutType = layoutDropdown.value.toLowerCase();
   const oppositeLayout = layoutType === "vertical" ? "horizontal" : "vertical";
 
@@ -52180,27 +52427,13 @@ function applyPaneVisibilityAndSplits() {
 
   destroySplits();
 
-  const availableEditors = getAvailableEditorKeys();
-  const activeEditorIds = [];
-
-  for (const key of ["html", "css", "js"]) {
-    const el = document.getElementById(PANE_META[key].id);
-    if (!el) continue;
-    const isAvailable = availableEditors.includes(key);
-    const isVisible = isAvailable && !minimizedPanes[key];
-    el.style.display = isVisible ? "flex" : "none";
-    el.style.width = "";
-    el.style.height = "";
-    if (isVisible) {
-      activeEditorIds.push(`#${PANE_META[key].id}`);
-    }
-  }
+  SwitchEditorTab(activeEditorTab, { focus: false });
 
   const editorPanel = document.getElementById("editor-panel");
   const outputPanel = document.getElementById("output-panel");
   const emptyState = document.getElementById("all-minimized-empty");
 
-  const hasEditorVisible = activeEditorIds.length > 0;
+  const hasEditorVisible = !minimizedPanes.editor;
   const hasOutputVisible = !minimizedPanes.output;
 
   if (editorPanel) {
@@ -52218,35 +52451,11 @@ function applyPaneVisibilityAndSplits() {
       !hasEditorVisible && !hasOutputVisible ? "flex" : "none";
   }
 
-  if (activeEditorIds.length > 1) {
-    const equalSizes = activeEditorIds.map(() =>
-      Math.floor(100 / activeEditorIds.length),
-    );
-    equalSizes[equalSizes.length - 1] +=
-      100 - equalSizes.reduce((a, b) => a + b, 0);
-
-    editorSplit = Split(activeEditorIds, {
-      direction: layoutType,
-      sizes: equalSizes,
-      minSize: 36,
-      snapOffset: 24,
-      gutterSize: modeType.gutterSize || 8,
-      onDragStart: () => setDraggingState(true),
-      onDragEnd: () => setDraggingState(false),
-    });
-  } else if (activeEditorIds.length === 1) {
-    const soloEl = document.querySelector(activeEditorIds[0]);
-    if (soloEl) {
-      soloEl.style.width = "100%";
-      soloEl.style.height = "100%";
-    }
-  }
-
   if (hasEditorVisible && hasOutputVisible) {
     mainSplit = Split(["#editor-panel", "#output-panel"], {
       direction: oppositeLayout,
-      sizes: [45, 55],
-      minSize: 60,
+      sizes: [50, 50],
+      minSize: 80,
       snapOffset: 24,
       gutterSize: 8,
       onDragStart: () => setDraggingState(true),
@@ -52276,88 +52485,45 @@ function updateLayout() {
 
   applyPaneVisibilityAndSplits();
 
-  localStorage.setItem("layoutIndex", layouts.indexOf(layoutObj));
+  localStorage.setItem("layoutMode", layoutObj.layout);
   localStorage.setItem("modeIndex", modes.indexOf(modeType));
 }
 
-function SetEditorSize(navEl) {
-  if (!editorSplit) return;
-  const editorSize = JSON.parse(navEl.dataset.size);
-  const available = getAvailableEditorKeys();
-  const visible = available.filter((k) => !minimizedPanes[k]);
-  if (visible.length <= 1) return;
-
-  const targetKey = ["html", "css", "js"][
-    editorSize.indexOf(Math.max(...editorSize))
-  ];
-  const visibleIdx = visible.indexOf(targetKey);
-  if (visibleIdx === -1) return;
-
-  const currentSizes = editorSplit.getSizes();
-  if (currentSizes[visibleIdx] > 95) {
-    applyPaneVisibilityAndSplits();
-    return;
-  }
-
-  const nextSizes = visible.map((_, idx) => (idx === visibleIdx ? 100 : 0));
-  editorSplit.setSizes(nextSizes);
-  if (typeof RefreshEditors === "function") RefreshEditors();
-}
-
 function ToggleMinimizePane(pane) {
-  if (!(pane in minimizedPanes)) return;
-  minimizedPanes[pane] = !minimizedPanes[pane];
+  const key = normalizePaneKey(pane);
+  if (!(key in minimizedPanes)) return;
+  minimizedPanes[key] = !minimizedPanes[key];
   applyPaneVisibilityAndSplits();
 }
 
 function ToggleMaximizePane(pane) {
-  const available = getAvailableEditorKeys();
+  const key = normalizePaneKey(pane);
 
-  if (pane === "output") {
+  if (key === "output") {
     if (minimizedPanes.output) {
       minimizedPanes.output = false;
       applyPaneVisibilityAndSplits();
       return;
     }
-    const anyEditorOpen = available.some((k) => !minimizedPanes[k]);
-    if (anyEditorOpen) {
-      available.forEach((k) => {
-        minimizedPanes[k] = true;
-      });
-    } else {
-      available.forEach((k) => {
-        minimizedPanes[k] = false;
-      });
-    }
+    minimizedPanes.editor = !minimizedPanes.editor;
     applyPaneVisibilityAndSplits();
     return;
   }
 
-  if (!available.includes(pane)) return;
-  const otherEditors = available.filter((k) => k !== pane);
-  const isAlreadySolo =
-    !minimizedPanes[pane] &&
-    minimizedPanes.output &&
-    otherEditors.every((k) => minimizedPanes[k]);
-
-  if (isAlreadySolo) {
-    RestoreAllPanes();
-    return;
+  if (key === "editor") {
+    if (minimizedPanes.editor) {
+      minimizedPanes.editor = false;
+      minimizedPanes.output = true;
+      applyPaneVisibilityAndSplits();
+      return;
+    }
+    minimizedPanes.output = !minimizedPanes.output;
+    applyPaneVisibilityAndSplits();
   }
-
-  minimizedPanes[pane] = false;
-  otherEditors.forEach((k) => {
-    minimizedPanes[k] = true;
-  });
-  minimizedPanes.output = true;
-  applyPaneVisibilityAndSplits();
 }
 
 function RestoreAllPanes() {
-  const available = getAvailableEditorKeys();
-  available.forEach((k) => {
-    minimizedPanes[k] = false;
-  });
+  minimizedPanes.editor = false;
   minimizedPanes.output = false;
   if (typeof IsRefrenceMinimized === "function" && IsRefrenceMinimized()) {
     if (typeof ShowRefrence === "function") ShowRefrence();
@@ -52366,18 +52532,14 @@ function RestoreAllPanes() {
 }
 
 function ToggleMinimizeAll() {
-  const available = getAvailableEditorKeys();
-  const anyPaneOpen =
-    available.some((k) => !minimizedPanes[k]) || !minimizedPanes.output;
+  const anyPaneOpen = !minimizedPanes.editor || !minimizedPanes.output;
   const refOpen =
     typeof refrence !== "undefined" &&
     refrence &&
     refrence.style.display !== "none";
 
   if (anyPaneOpen || refOpen) {
-    available.forEach((k) => {
-      minimizedPanes[k] = true;
-    });
+    minimizedPanes.editor = true;
     minimizedPanes.output = true;
     if (refOpen && typeof MinimizeRefrence === "function") {
       MinimizeRefrence();
@@ -52394,8 +52556,7 @@ function RenderMinimizedDock() {
   if (!dock) return;
 
   dock.innerHTML = "";
-  const available = getAvailableEditorKeys();
-  const minimizedList = [...available, "output"].filter(
+  const minimizedList = ["editor", "output"].filter(
     (key) => minimizedPanes[key],
   );
 
@@ -52437,8 +52598,7 @@ function RenderMinimizedDock() {
     dock.appendChild(restoreAllChip);
   }
 
-  const anyPaneOpen =
-    available.some((k) => !minimizedPanes[k]) || !minimizedPanes.output;
+  const anyPaneOpen = !minimizedPanes.editor || !minimizedPanes.output;
   if (minAllBtn) {
     if (minAllBtn.classList.contains("ide-menu-item")) {
       minAllBtn.innerHTML = anyPaneOpen
@@ -52520,8 +52680,12 @@ const SHIM_JS = `
       if(orig){return orig.apply(console,arguments);}
     };
   });
-  window.onerror=function(message,source,lineno,colno){
-    sendConsole('error',[message+(lineno?' (line '+lineno+(colno?':'+colno:'')+')':'')]);
+  window.onerror=function(message,source,lineno,colno,error){
+    var rawMsg=String(message||'');
+    if(/^script error\.?$/i.test(rawMsg)&&!source&&!lineno&&!colno&&!error){return true;}
+    var detail=(error&&(error.stack||error.message))||rawMsg;
+    if(lineno&&detail.indexOf('(line ')===-1){detail+=' (line '+lineno+(colno?':'+colno:'')+')';}
+    sendConsole('error',[detail]);
     return true;
   };
   window.addEventListener('unhandledrejection',function(ev){
@@ -52635,7 +52799,9 @@ function run() {
 
   let doc = String(html || "");
 
-  if (!isMixed) {
+  if (isMixed) {
+    doc = doc.replace(STYLE_LINK_RE, "").replace(SCRIPT_SRC_RE, "");
+  } else {
     doc = doc.replace(STYLE_LINK_RE, () => `<style>\n${css}\n</style>`);
 
     const scriptMatches = Array.from(doc.matchAll(SCRIPT_SRC_RE));
@@ -52694,15 +52860,15 @@ function run() {
     doc = `<!DOCTYPE html><html><head>${shimHead}</head><body>${SHIM_DOM}${doc}</body></html>`;
   } else {
     if (/<\/head>/i.test(doc)) {
-      doc = doc.replace(/<\/head>/i, `${shimHead}</head>`);
+      doc = doc.replace(/<\/head>/i, () => `${shimHead}</head>`);
     } else if (/<body[^>]*>/i.test(doc)) {
-      doc = doc.replace(/(<body[^>]*>)/i, `${shimHead}$1`);
+      doc = doc.replace(/(<body[^>]*>)/i, (m) => `${shimHead}${m}`);
     } else {
       doc = shimHead + doc;
     }
 
     if (/<body[^>]*>/i.test(doc)) {
-      doc = doc.replace(/(<body[^>]*>)/i, `$1${SHIM_DOM}`);
+      doc = doc.replace(/(<body[^>]*>)/i, (m) => `${m}${SHIM_DOM}`);
     } else {
       doc = SHIM_DOM + doc;
     }
@@ -52874,6 +53040,14 @@ function createMonacoEditorAdapter(containerId, language) {
     },
     hasTextFocus() {
       return Boolean(instance && instance.hasTextFocus());
+    },
+    focus() {
+      if (instance) {
+        instance.focus();
+      }
+    },
+    getInstance() {
+      return instance;
     },
     applyFormattedValue(val) {
       const next = String(val ?? "");
@@ -54410,7 +54584,12 @@ function WipeProject() {
       htmlEditor.setValue(htmlCode);
       cssEditor.setValue("");
       jsEditor.setValue("");
-      if (!/<head\b|<body\b|<html\b/i.test(htmlCode)) {
+      if (
+        !/<head\b|<body\b|<html\b/i.test(htmlCode) ||
+        /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/|\/)?style\.css(?:\?[^"']*)?["']|<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/|\/)?script\.js(?:\?[^"']*)?["']/i.test(
+          htmlCode,
+        )
+      ) {
         SetFullPage();
       }
     } else {
@@ -54447,45 +54626,55 @@ function SetFullPage() {
   const css = cssEditor.getValue();
   const js = jsEditor.getValue();
 
-  const styleLinkRe = /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/)?style\.css["'][^>]*\/?>/i;
-  const scriptSrcRe = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?script\.js["'][^>]*>\s*<\/script>/i;
+  const styleLinkRe =
+    /<link\b[^>]*\bhref\s*=\s*["'](?:\.\/|\/)?style\.css(?:\?[^"']*)?["'][^>]*\/?>/gi;
+  const scriptSrcRe =
+    /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/|\/)?script\.js(?:\?[^"']*)?["'][^>]*>[\s\S]*?<\/script>/gi;
 
   if (/<head\b/i.test(html) && /<body\b/i.test(html)) {
-    if (styleLinkRe.test(html)) {
-      html = html.replace(
-        styleLinkRe,
-        css.trim() ? `<style>\n${css}\n</style>` : "",
-      );
+    if (html.search(styleLinkRe) !== -1) {
+      let replacedFirstStyle = false;
+      html = html.replace(styleLinkRe, () => {
+        if (!replacedFirstStyle && css.trim()) {
+          replacedFirstStyle = true;
+          return `<style>\n${css}\n</style>`;
+        }
+        return "";
+      });
     } else if (css.trim()) {
       if (/<style\b[^>]*>[\s\S]*?<\/style>/i.test(html)) {
         html = html.replace(
           /<style\b[^>]*>[\s\S]*?<\/style>/i,
-          `<style>\n${css}\n</style>`,
+          () => `<style>\n${css}\n</style>`,
         );
       } else {
         html = html.replace(
           /<\/head>/i,
-          `  <style>\n${css}\n  </style>\n</head>`,
+          () => `  <style>\n${css}\n  </style>\n</head>`,
         );
       }
     }
 
     const safeJs = js.replace(/<\/script>/gi, "<\\/script>");
-    if (scriptSrcRe.test(html)) {
-      html = html.replace(
-        scriptSrcRe,
-        js.trim() ? `<script>\n${safeJs}\n<\/script>` : "",
-      );
+    if (html.search(scriptSrcRe) !== -1) {
+      let replacedFirstScript = false;
+      html = html.replace(scriptSrcRe, () => {
+        if (!replacedFirstScript && js.trim()) {
+          replacedFirstScript = true;
+          return `<script>\n${safeJs}\n<\/script>`;
+        }
+        return "";
+      });
     } else if (js.trim()) {
       if (/<script\b[^>]*>[\s\S]*?<\/script>/i.test(html)) {
         html = html.replace(
           /<script\b[^>]*>[\s\S]*?<\/script>/i,
-          `<script>\n${safeJs}\n<\/script>`,
+          () => `<script>\n${safeJs}\n<\/script>`,
         );
       } else {
         html = html.replace(
           /<\/body>/i,
-          `  <script>\n${safeJs}\n  <\/script>\n</body>`,
+          () => `  <script>\n${safeJs}\n  <\/script>\n</body>`,
         );
       }
     }
@@ -54564,29 +54753,215 @@ async function Format(editor, parser) {
   }
 }
 
-function getFocusedEditorEntry() {
-  const activeEl = document.activeElement;
-  if (!activeEl) return null;
+function getFocusedEditorEntry(fallbackToActiveTab = false) {
   const entries = [
-    { id: "editor-html", editor: htmlEditor, parser: "html" },
-    { id: "editor-css", editor: cssEditor, parser: "css" },
-    { id: "editor-js", editor: jsEditor, parser: "babel" },
+    { key: "html", id: "editor-html", editor: htmlEditor, parser: "html" },
+    { key: "css", id: "editor-css", editor: cssEditor, parser: "css" },
+    { key: "js", id: "editor-js", editor: jsEditor, parser: "babel" },
   ];
-  for (const entry of entries) {
-    const container = document.getElementById(entry.id);
-    if (container && container.contains(activeEl)) {
-      return entry;
+  const activeEl = document.activeElement;
+  if (activeEl) {
+    for (const entry of entries) {
+      const container = document.getElementById(entry.id);
+      if (container && container.contains(activeEl)) {
+        return entry;
+      }
     }
+  }
+  if (fallbackToActiveTab) {
+    const activeTab =
+      typeof GetActiveEditorTab === "function" ? GetActiveEditorTab() : "html";
+    return entries.find((e) => e.key === activeTab) || entries[0];
   }
   return null;
 }
 
 async function FormatActiveEditor() {
-  const active = getFocusedEditorEntry();
+  const active = getFocusedEditorEntry(true);
   if (active) {
     await Format(active.editor, active.parser);
   }
 }
+
+(function installSebIsolatedClipboardBridge() {
+  function isSebClipboardPresent() {
+    return Boolean(
+      typeof window !== "undefined" &&
+        window.SafeExamBrowser &&
+        window.SafeExamBrowser.clipboard,
+    );
+  }
+
+  function findMonacoEntryForTarget(target) {
+    const entries = [
+      { id: "editor-html", editor: htmlEditor },
+      { id: "editor-css", editor: cssEditor },
+      { id: "editor-js", editor: jsEditor },
+    ];
+    const nodes = [target, document.activeElement].filter(Boolean);
+    for (const node of nodes) {
+      if (!(node instanceof Node)) continue;
+      for (const entry of entries) {
+        const container = document.getElementById(entry.id);
+        if (container && container.contains(node)) {
+          return entry.editor.getInstance();
+        }
+      }
+    }
+    return null;
+  }
+
+  function writeSebClipboard(text) {
+    const clip = window.SafeExamBrowser?.clipboard;
+    if (!clip) return;
+    if (typeof clip.clear === "function") clip.clear();
+    clip.ranges = [];
+    clip.text = String(text ?? "");
+    if (
+      typeof window.CefSharp?.PostMessage === "function" &&
+      typeof clip.getContentEncoded === "function"
+    ) {
+      try {
+        window.CefSharp.PostMessage({
+          Type: "Clipboard",
+          Id: clip.id,
+          Content: clip.getContentEncoded(),
+        });
+      } catch {}
+    }
+  }
+
+  function readSebClipboard() {
+    return String(window.SafeExamBrowser?.clipboard?.text ?? "");
+  }
+
+  function sebMonacoCopy(instance) {
+    const model = instance?.getModel();
+    const selections = instance?.getSelections();
+    if (!model || !selections || selections.length === 0) return false;
+    const eol = model.getEOL();
+    const parts = selections.map((sel) => {
+      if (sel.isEmpty()) {
+        return model.getLineContent(sel.positionLineNumber) + eol;
+      }
+      return model.getValueInRange(sel);
+    });
+    const text = parts.join(eol);
+    writeSebClipboard(text);
+    return true;
+  }
+
+  function sebMonacoCut(instance) {
+    const model = instance?.getModel();
+    const selections = instance?.getSelections();
+    if (!model || !selections || selections.length === 0) return false;
+    if (!sebMonacoCopy(instance)) return false;
+
+    const edits = selections.map((sel) => {
+      if (!sel.isEmpty()) {
+        return { range: sel, text: "", forceMoveMarkers: true };
+      }
+      const lineNum = sel.positionLineNumber;
+      const maxCol = model.getLineMaxColumn(lineNum);
+      const nextLine = lineNum + 1 <= model.getLineCount() ? lineNum + 1 : lineNum;
+      const endCol = nextLine > lineNum ? 1 : maxCol;
+      return {
+        range: {
+          startLineNumber: lineNum,
+          startColumn: 1,
+          endLineNumber: nextLine,
+          endColumn: endCol,
+        },
+        text: "",
+        forceMoveMarkers: true,
+      };
+    });
+
+    instance.pushUndoStop();
+    instance.executeEdits("seb-cut", edits);
+    instance.pushUndoStop();
+    return true;
+  }
+
+  function sebMonacoPaste(instance) {
+    const model = instance?.getModel();
+    const selections = instance?.getSelections();
+    if (!model || !selections || selections.length === 0) return false;
+    const text = readSebClipboard();
+    if (text === "") return true;
+
+    const edits = selections.map((sel) => ({
+      range: sel,
+      text,
+      forceMoveMarkers: true,
+    }));
+
+    instance.pushUndoStop();
+    instance.executeEdits("seb-paste", edits);
+    instance.pushUndoStop();
+    return true;
+  }
+
+  window.addEventListener(
+    "copy",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+      sebMonacoCopy(instance);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "cut",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+      sebMonacoCut(instance);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "paste",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+      sebMonacoPaste(instance);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!isSebClipboardPresent()) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const key = String(e.key || "").toLowerCase();
+      if (key !== "c" && key !== "x" && key !== "v") return;
+
+      const instance = findMonacoEntryForTarget(e.target);
+      if (!instance) return;
+
+      if (key === "c") sebMonacoCopy(instance);
+      else if (key === "x") sebMonacoCut(instance);
+      else if (key === "v") sebMonacoPaste(instance);
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+})();
 
 window.addEventListener(
   "keydown",

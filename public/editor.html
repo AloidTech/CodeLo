@@ -171,7 +171,7 @@
                 type="button"
                 class="ide-menu-item"
                 role="menuitem"
-                onclick="if (typeof Format === 'function') Format()"
+                onclick="if (typeof FormatActiveEditor === 'function') FormatActiveEditor()"
               >
                 <i class="ti ti-wand"></i>
                 <span>Format Code</span>
@@ -244,17 +244,6 @@
                 <i class="ti ti-terminal-2"></i>
                 <span>Toggle Console</span>
               </button>
-              <button
-                type="button"
-                id="refrence-btn"
-                class="ide-menu-item"
-                role="menuitem"
-                onclick="ShowRefrence()"
-                title="Toggle Reference"
-              >
-                <i class="ti ti-eye"></i>
-                <span>Toggle Reference</span>
-              </button>
             </div>
           </div>
 
@@ -289,6 +278,17 @@
 
       <div class="nav-panel right">
         <button
+          type="button"
+          id="refrence-btn"
+          class="nav-ref-btn"
+          onclick="ShowRefrence()"
+          title="Toggle Reference Window"
+          style="display: none"
+        >
+          <i class="ti ti-photo"></i>
+          <span>Reference</span>
+        </button>
+        <button
           id="file-upload-btn"
           class="nav-submit-btn"
           onclick="OpenSubmitModal()"
@@ -302,82 +302,82 @@
 
     <div id="container" class="vertical layout-el">
       <div id="editor-panel" class="vertical layout-el">
-        <div id="html-panel" class="editor vertical layout-el">
-          <div class="editor-nav" data-size="[100, 0, 0]">
-            <i class="editor-icon ti ti-brand-html5"></i>
-            <span class="editor-name">index.html</span>
-            <div class="editor-nav-actions">
-              <button
-                type="button"
-                class="pane-win-btn"
-                onclick="event.stopPropagation(); ToggleMinimizePane('html')"
-                title="Minimize HTML"
-              >
-                <i class="ti ti-minus"></i>
-              </button>
-              <button
-                type="button"
-                class="pane-win-btn"
-                onclick="event.stopPropagation(); ToggleMaximizePane('html')"
-                title="Maximize / Restore HTML"
-              >
-                <i class="ti ti-square"></i>
-              </button>
-            </div>
+        <div id="editor-tabs-bar" class="vscode-tabs-bar" role="tablist" aria-label="Editor Files">
+          <div class="vscode-tabs-list">
+            <button
+              type="button"
+              id="tab-html"
+              class="vscode-tab active"
+              data-tab="html"
+              role="tab"
+              aria-selected="true"
+              onclick="SwitchEditorTab('html')"
+            >
+              <i class="ti ti-brand-html5 tab-icon tab-icon-html"></i>
+              <span>index.html</span>
+            </button>
+            <button
+              type="button"
+              id="tab-css"
+              class="vscode-tab"
+              data-tab="css"
+              role="tab"
+              aria-selected="false"
+              onclick="SwitchEditorTab('css')"
+            >
+              <i class="ti ti-brand-css3 tab-icon tab-icon-css"></i>
+              <span>style.css</span>
+            </button>
+            <button
+              type="button"
+              id="tab-js"
+              class="vscode-tab"
+              data-tab="js"
+              role="tab"
+              aria-selected="false"
+              onclick="SwitchEditorTab('js')"
+            >
+              <i class="ti ti-brand-javascript tab-icon tab-icon-js"></i>
+              <span>script.js</span>
+            </button>
           </div>
-          <div id="editor-html" class="monaco-host"></div>
+          <div class="vscode-tabs-actions">
+            <button
+              type="button"
+              class="pane-win-btn"
+              onclick="event.stopPropagation(); ToggleMinimizePane('editor')"
+              title="Minimize Editor"
+            >
+              <i class="ti ti-minus"></i>
+            </button>
+            <button
+              type="button"
+              class="pane-win-btn"
+              onclick="event.stopPropagation(); ToggleMaximizePane('editor')"
+              title="Maximize / Restore Editor"
+            >
+              <i class="ti ti-square"></i>
+            </button>
+          </div>
         </div>
-
-        <div id="css-panel" class="editor vertical layout-el">
-          <div class="editor-nav" data-size="[0, 100, 0]">
-            <i class="editor-icon ti ti-brand-css3"></i>
-            <span class="editor-name">style.css</span>
-            <div class="editor-nav-actions">
-              <button
-                type="button"
-                class="pane-win-btn"
-                onclick="event.stopPropagation(); ToggleMinimizePane('css')"
-                title="Minimize CSS"
-              >
-                <i class="ti ti-minus"></i>
-              </button>
-              <button
-                type="button"
-                class="pane-win-btn"
-                onclick="event.stopPropagation(); ToggleMaximizePane('css')"
-                title="Maximize / Restore CSS"
-              >
-                <i class="ti ti-square"></i>
-              </button>
-            </div>
-          </div>
-          <div id="editor-css" class="monaco-host"></div>
+        <div id="editor-breadcrumb" class="vscode-breadcrumb">
+          <span>workspace</span>
+          <i class="ti ti-chevron-right breadcrumb-sep"></i>
+          <i id="breadcrumb-icon" class="ti ti-brand-html5 tab-icon tab-icon-html"></i>
+          <span id="breadcrumb-filename">index.html</span>
         </div>
-
-        <div id="js-panel" class="editor vertical layout-el">
-          <div class="editor-nav" data-size="[0, 0, 100]">
-            <i class="editor-icon ti ti-brand-javascript"></i>
-            <span class="editor-name">script.js</span>
-            <div class="editor-nav-actions">
-              <button
-                type="button"
-                class="pane-win-btn"
-                onclick="event.stopPropagation(); ToggleMinimizePane('js')"
-                title="Minimize JS"
-              >
-                <i class="ti ti-minus"></i>
-              </button>
-              <button
-                type="button"
-                class="pane-win-btn"
-                onclick="event.stopPropagation(); ToggleMaximizePane('js')"
-                title="Maximize / Restore JS"
-              >
-                <i class="ti ti-square"></i>
-              </button>
-            </div>
+        <div id="editor-panes-stack" class="vscode-editor-stack">
+          <div id="html-panel" class="editor vertical layout-el">
+            <div id="editor-html" class="monaco-host"></div>
           </div>
-          <div id="editor-js" class="monaco-host"></div>
+
+          <div id="css-panel" class="editor vertical layout-el" style="display: none">
+            <div id="editor-css" class="monaco-host"></div>
+          </div>
+
+          <div id="js-panel" class="editor vertical layout-el" style="display: none">
+            <div id="editor-js" class="monaco-host"></div>
+          </div>
         </div>
       </div>
 

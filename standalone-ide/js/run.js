@@ -63,8 +63,12 @@ const SHIM_JS = `
       if(orig){return orig.apply(console,arguments);}
     };
   });
-  window.onerror=function(message,source,lineno,colno){
-    sendConsole('error',[message+(lineno?' (line '+lineno+(colno?':'+colno:'')+')':'')]);
+  window.onerror=function(message,source,lineno,colno,error){
+    var rawMsg=String(message||'');
+    if(/^script error\.?$/i.test(rawMsg)&&!source&&!lineno&&!colno&&!error){return true;}
+    var detail=(error&&(error.stack||error.message))||rawMsg;
+    if(lineno&&detail.indexOf('(line ')===-1){detail+=' (line '+lineno+(colno?':'+colno:'')+')';}
+    sendConsole('error',[detail]);
     return true;
   };
   window.addEventListener('unhandledrejection',function(ev){
@@ -178,7 +182,9 @@ function run() {
 
   let doc = String(html || "");
 
-  if (!isMixed) {
+  if (isMixed) {
+    doc = doc.replace(STYLE_LINK_RE, "").replace(SCRIPT_SRC_RE, "");
+  } else {
     doc = doc.replace(STYLE_LINK_RE, () => `<style>\n${css}\n</style>`);
 
     const scriptMatches = Array.from(doc.matchAll(SCRIPT_SRC_RE));
@@ -237,15 +243,15 @@ function run() {
     doc = `<!DOCTYPE html><html><head>${shimHead}</head><body>${SHIM_DOM}${doc}</body></html>`;
   } else {
     if (/<\/head>/i.test(doc)) {
-      doc = doc.replace(/<\/head>/i, `${shimHead}</head>`);
+      doc = doc.replace(/<\/head>/i, () => `${shimHead}</head>`);
     } else if (/<body[^>]*>/i.test(doc)) {
-      doc = doc.replace(/(<body[^>]*>)/i, `${shimHead}$1`);
+      doc = doc.replace(/(<body[^>]*>)/i, (m) => `${shimHead}${m}`);
     } else {
       doc = shimHead + doc;
     }
 
     if (/<body[^>]*>/i.test(doc)) {
-      doc = doc.replace(/(<body[^>]*>)/i, `$1${SHIM_DOM}`);
+      doc = doc.replace(/(<body[^>]*>)/i, (m) => `${m}${SHIM_DOM}`);
     } else {
       doc = SHIM_DOM + doc;
     }

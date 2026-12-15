@@ -116,6 +116,42 @@ nav h1 {
   flex-shrink: 0;
 }
 
+.nav-ref-btn {
+  aspect-ratio: auto !important;
+  padding: 0 12px !important;
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-button);
+  color: var(--fg-nav-title);
+  border: 1px solid var(--border, var(--rule, rgba(128, 128, 128, 0.28)));
+  border-radius: 5px;
+  font-weight: 500;
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.nav-ref-btn:hover {
+  background: var(--bg-gutter-hover, rgba(128, 128, 128, 0.18));
+  border-color: var(--nav-hover-outline, var(--accent, #007acc));
+  outline: none;
+}
+
+.nav-ref-btn.active {
+  background: var(--bg-gutter-hover, rgba(0, 122, 204, 0.18));
+  border-color: var(--accent, var(--nav-hover-outline, #007acc));
+  color: var(--fg-nav-title);
+}
+
+.nav-ref-btn i,
+.nav-ref-btn span {
+  color: inherit;
+  height: auto !important;
+  line-height: 1;
+}
+
 .nav-submit-btn {
   aspect-ratio: auto !important;
   padding: 0 12px !important;
@@ -161,17 +197,142 @@ nav h1 {
 
 #editor-panel {
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   user-select: none;
   background-color: var(--bg-editor);
 }
 
-#editor-panel.horizontal {
-  flex-direction: row;
-}
-
+#editor-panel.horizontal,
 #editor-panel.vertical {
   flex-direction: column;
+}
+
+.vscode-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  height: 36px;
+  flex-shrink: 0;
+  background-color: var(--bg-nav);
+  border-bottom: 1px solid var(--border, var(--rule, rgba(128, 128, 128, 0.25)));
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  user-select: none;
+}
+
+.vscode-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.vscode-tabs-list {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+}
+
+.vscode-tab {
+  aspect-ratio: auto !important;
+  height: 100%;
+  padding: 0 14px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  color: var(--fg-nav-buttons, #969696);
+  font-size: 12.5px;
+  font-weight: 500;
+  border-right: 1px solid var(--border, var(--rule, rgba(128, 128, 128, 0.2)));
+  border-top: 2px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.vscode-tab:hover {
+  background: rgba(128, 128, 128, 0.1);
+  color: var(--fg-nav-title);
+  outline: none;
+}
+
+.vscode-tab.active {
+  background: var(--bg-editor);
+  color: var(--fg-nav-title);
+  border-top-color: var(--accent, var(--nav-hover-outline, #007acc));
+}
+
+.vscode-tab i,
+.vscode-tab span {
+  height: auto !important;
+  line-height: 1;
+}
+
+.tab-icon {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.tab-icon-html {
+  color: #e37933 !important;
+}
+
+.tab-icon-css {
+  color: #519aba !important;
+}
+
+.tab-icon-js {
+  color: #cbcb41 !important;
+}
+
+.vscode-tabs-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.vscode-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  background: var(--bg-editor);
+  color: var(--text-muted, #858585);
+  font-size: 11.5px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+  overflow: hidden;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.vscode-breadcrumb .breadcrumb-sep {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.vscode-breadcrumb #breadcrumb-filename {
+  color: var(--text-primary);
+}
+
+.vscode-editor-stack {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.vscode-editor-stack > .editor {
+  flex: 1;
+  width: 100%;
+  height: 100%;
 }
 
 .editor {

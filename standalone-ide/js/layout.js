@@ -2,34 +2,61 @@ const layoutEls = document.querySelectorAll(".layout-el");
 const layoutDropdown = document.getElementById("layout-dropdown");
 const modeDropdown = document.getElementById("mode-dropdown");
 
-const layouts = [{ layout: "horizontal" }, { layout: "vertical" }];
+const layouts = [{ layout: "vertical" }, { layout: "horizontal" }];
 
 const modes = [
   { mode: "seperate", editorSize: [33, 33, 34], gutterSize: 8 },
   { mode: "html mixed", editorSize: [100, 0, 0], gutterSize: 0 },
 ];
 
+const EDITOR_TAB_META = {
+  html: {
+    panelId: "html-panel",
+    tabId: "tab-html",
+    file: "index.html",
+    icon: "ti-brand-html5",
+    iconClass: "tab-icon-html",
+  },
+  css: {
+    panelId: "css-panel",
+    tabId: "tab-css",
+    file: "style.css",
+    icon: "ti-brand-css3",
+    iconClass: "tab-icon-css",
+  },
+  js: {
+    panelId: "js-panel",
+    tabId: "tab-js",
+    file: "script.js",
+    icon: "ti-brand-javascript",
+    iconClass: "tab-icon-js",
+  },
+};
+
 const PANE_META = {
-  html: { id: "html-panel", label: "HTML", icon: "ti-brand-html5" },
-  css: { id: "css-panel", label: "CSS", icon: "ti-brand-css3" },
-  js: { id: "js-panel", label: "JS", icon: "ti-brand-javascript" },
+  editor: { id: "editor-panel", label: "Editor", icon: "ti-code" },
   output: { id: "output-panel", label: "Output", icon: "ti-browser" },
 };
 
 const minimizedPanes = {
-  html: false,
-  css: false,
-  js: false,
+  editor: false,
   output: false,
 };
 
-let editorSplit = null;
+let activeEditorTab = localStorage.getItem("activeEditorTab") || "html";
+if (!EDITOR_TAB_META[activeEditorTab]) {
+  activeEditorTab = "html";
+}
+
 let mainSplit = null;
 
-const editorNavs = document.querySelectorAll("#editor-panel .editor-nav");
-editorNavs.forEach((nav) => {
-  nav.addEventListener("dblclick", () => SetEditorSize(nav));
-});
+const tabsBarEl = document.getElementById("editor-tabs-bar");
+if (tabsBarEl) {
+  tabsBarEl.addEventListener("dblclick", (e) => {
+    if (e.target.closest("button")) return;
+    ToggleMaximizePane("editor");
+  });
+}
 
 const outputNav = document.getElementById("output-nav");
 if (outputNav) {
@@ -57,22 +84,22 @@ layoutDropdown.addEventListener("change", () => {
 });
 
 modeDropdown.addEventListener("change", () => {
-  if (modeDropdown.value.toLowerCase() === "html mixed") {
+  const isMixed = modeDropdown.value.toLowerCase() === "html mixed";
+  if (isMixed) {
     SetFullPage();
+    activeEditorTab = "html";
   } else {
     SeperateCode();
   }
-  minimizedPanes.html = false;
-  minimizedPanes.css = false;
-  minimizedPanes.js = false;
+  minimizedPanes.editor = false;
   updateLayout();
 });
 
 window.addEventListener("DOMContentLoaded", updateLayout);
 
-const savedIndex = localStorage.getItem("layoutIndex");
-const index = savedIndex == null ? 0 : savedIndex;
-layoutDropdown.selectedIndex = index;
+const savedLayoutMode = (localStorage.getItem("layoutMode") || "vertical").toLowerCase();
+const initialLayoutIdx = layouts.findIndex((l) => l.layout === savedLayoutMode);
+layoutDropdown.selectedIndex = initialLayoutIdx >= 0 ? initialLayoutIdx : 0;
 
 const savedModeIndex = localStorage.getItem("modeIndex");
 const modeIndex = savedModeIndex == null ? 0 : savedModeIndex;
@@ -93,6 +120,65 @@ function getAvailableEditorKeys() {
   return modeType.mode === "html mixed" ? ["html"] : ["html", "css", "js"];
 }
 
+function GetActiveEditorTab() {
+  return activeEditorTab;
+}
+window.GetActiveEditorTab = GetActiveEditorTab;
+
+function SwitchEditorTab(tabKey, options = {}) {
+  const { focus = true } = options;
+  const available = getAvailableEditorKeys();
+  const nextTab = available.includes(tabKey) ? tabKey : available[0] || "html";
+  activeEditorTab = nextTab;
+  localStorage.setItem("activeEditorTab", nextTab);
+
+  for (const key of ["html", "css", "js"]) {
+    const meta = EDITOR_TAB_META[key];
+    const tabBtn = document.getElementById(meta.tabId);
+    const panelEl = document.getElementById(meta.panelId);
+    const isAvailable = available.includes(key);
+    const isActive = isAvailable && key === nextTab;
+
+    if (tabBtn) {
+      tabBtn.style.display = isAvailable ? "inline-flex" : "none";
+      tabBtn.classList.toggle("active", isActive);
+      tabBtn.setAttribute("aria-selected", isActive ? "true" : "false");
+    }
+    if (panelEl) {
+      panelEl.style.display = isActive ? "flex" : "none";
+      panelEl.style.width = isActive ? "100%" : "";
+      panelEl.style.height = isActive ? "100%" : "";
+    }
+  }
+
+  const activeMeta = EDITOR_TAB_META[nextTab];
+  const breadcrumbIcon = document.getElementById("breadcrumb-icon");
+  const breadcrumbFile = document.getElementById("breadcrumb-filename");
+  if (breadcrumbIcon && activeMeta) {
+    breadcrumbIcon.className = `ti ${activeMeta.icon} tab-icon ${activeMeta.iconClass}`;
+  }
+  if (breadcrumbFile && activeMeta) {
+    breadcrumbFile.textContent = activeMeta.file;
+  }
+
+  if (typeof RefreshEditors === "function") {
+    RefreshEditors();
+  }
+
+  if (focus) {
+    const adapter =
+      nextTab === "css"
+        ? typeof cssEditor !== "undefined" && cssEditor
+        : nextTab === "js"
+          ? typeof jsEditor !== "undefined" && jsEditor
+          : typeof htmlEditor !== "undefined" && htmlEditor;
+    if (adapter && typeof adapter.focus === "function") {
+      adapter.focus();
+    }
+  }
+}
+window.SwitchEditorTab = SwitchEditorTab;
+
 function setDraggingState(isDragging) {
   document.body.classList.toggle("dragging-split", isDragging);
   if (!isDragging && typeof RefreshEditors === "function") {
@@ -101,18 +187,18 @@ function setDraggingState(isDragging) {
 }
 
 function destroySplits() {
-  if (editorSplit) {
-    editorSplit.destroy();
-    editorSplit = null;
-  }
   if (mainSplit) {
     mainSplit.destroy();
     mainSplit = null;
   }
 }
 
+function normalizePaneKey(pane) {
+  if (pane === "html" || pane === "css" || pane === "js") return "editor";
+  return pane;
+}
+
 function applyPaneVisibilityAndSplits() {
-  const modeType = getCurrentMode();
   const layoutType = layoutDropdown.value.toLowerCase();
   const oppositeLayout = layoutType === "vertical" ? "horizontal" : "vertical";
 
@@ -125,27 +211,13 @@ function applyPaneVisibilityAndSplits() {
 
   destroySplits();
 
-  const availableEditors = getAvailableEditorKeys();
-  const activeEditorIds = [];
-
-  for (const key of ["html", "css", "js"]) {
-    const el = document.getElementById(PANE_META[key].id);
-    if (!el) continue;
-    const isAvailable = availableEditors.includes(key);
-    const isVisible = isAvailable && !minimizedPanes[key];
-    el.style.display = isVisible ? "flex" : "none";
-    el.style.width = "";
-    el.style.height = "";
-    if (isVisible) {
-      activeEditorIds.push(`#${PANE_META[key].id}`);
-    }
-  }
+  SwitchEditorTab(activeEditorTab, { focus: false });
 
   const editorPanel = document.getElementById("editor-panel");
   const outputPanel = document.getElementById("output-panel");
   const emptyState = document.getElementById("all-minimized-empty");
 
-  const hasEditorVisible = activeEditorIds.length > 0;
+  const hasEditorVisible = !minimizedPanes.editor;
   const hasOutputVisible = !minimizedPanes.output;
 
   if (editorPanel) {
@@ -163,35 +235,11 @@ function applyPaneVisibilityAndSplits() {
       !hasEditorVisible && !hasOutputVisible ? "flex" : "none";
   }
 
-  if (activeEditorIds.length > 1) {
-    const equalSizes = activeEditorIds.map(() =>
-      Math.floor(100 / activeEditorIds.length),
-    );
-    equalSizes[equalSizes.length - 1] +=
-      100 - equalSizes.reduce((a, b) => a + b, 0);
-
-    editorSplit = Split(activeEditorIds, {
-      direction: layoutType,
-      sizes: equalSizes,
-      minSize: 36,
-      snapOffset: 24,
-      gutterSize: modeType.gutterSize || 8,
-      onDragStart: () => setDraggingState(true),
-      onDragEnd: () => setDraggingState(false),
-    });
-  } else if (activeEditorIds.length === 1) {
-    const soloEl = document.querySelector(activeEditorIds[0]);
-    if (soloEl) {
-      soloEl.style.width = "100%";
-      soloEl.style.height = "100%";
-    }
-  }
-
   if (hasEditorVisible && hasOutputVisible) {
     mainSplit = Split(["#editor-panel", "#output-panel"], {
       direction: oppositeLayout,
-      sizes: [45, 55],
-      minSize: 60,
+      sizes: [50, 50],
+      minSize: 80,
       snapOffset: 24,
       gutterSize: 8,
       onDragStart: () => setDraggingState(true),
@@ -221,88 +269,45 @@ function updateLayout() {
 
   applyPaneVisibilityAndSplits();
 
-  localStorage.setItem("layoutIndex", layouts.indexOf(layoutObj));
+  localStorage.setItem("layoutMode", layoutObj.layout);
   localStorage.setItem("modeIndex", modes.indexOf(modeType));
 }
 
-function SetEditorSize(navEl) {
-  if (!editorSplit) return;
-  const editorSize = JSON.parse(navEl.dataset.size);
-  const available = getAvailableEditorKeys();
-  const visible = available.filter((k) => !minimizedPanes[k]);
-  if (visible.length <= 1) return;
-
-  const targetKey = ["html", "css", "js"][
-    editorSize.indexOf(Math.max(...editorSize))
-  ];
-  const visibleIdx = visible.indexOf(targetKey);
-  if (visibleIdx === -1) return;
-
-  const currentSizes = editorSplit.getSizes();
-  if (currentSizes[visibleIdx] > 95) {
-    applyPaneVisibilityAndSplits();
-    return;
-  }
-
-  const nextSizes = visible.map((_, idx) => (idx === visibleIdx ? 100 : 0));
-  editorSplit.setSizes(nextSizes);
-  if (typeof RefreshEditors === "function") RefreshEditors();
-}
-
 function ToggleMinimizePane(pane) {
-  if (!(pane in minimizedPanes)) return;
-  minimizedPanes[pane] = !minimizedPanes[pane];
+  const key = normalizePaneKey(pane);
+  if (!(key in minimizedPanes)) return;
+  minimizedPanes[key] = !minimizedPanes[key];
   applyPaneVisibilityAndSplits();
 }
 
 function ToggleMaximizePane(pane) {
-  const available = getAvailableEditorKeys();
+  const key = normalizePaneKey(pane);
 
-  if (pane === "output") {
+  if (key === "output") {
     if (minimizedPanes.output) {
       minimizedPanes.output = false;
       applyPaneVisibilityAndSplits();
       return;
     }
-    const anyEditorOpen = available.some((k) => !minimizedPanes[k]);
-    if (anyEditorOpen) {
-      available.forEach((k) => {
-        minimizedPanes[k] = true;
-      });
-    } else {
-      available.forEach((k) => {
-        minimizedPanes[k] = false;
-      });
-    }
+    minimizedPanes.editor = !minimizedPanes.editor;
     applyPaneVisibilityAndSplits();
     return;
   }
 
-  if (!available.includes(pane)) return;
-  const otherEditors = available.filter((k) => k !== pane);
-  const isAlreadySolo =
-    !minimizedPanes[pane] &&
-    minimizedPanes.output &&
-    otherEditors.every((k) => minimizedPanes[k]);
-
-  if (isAlreadySolo) {
-    RestoreAllPanes();
-    return;
+  if (key === "editor") {
+    if (minimizedPanes.editor) {
+      minimizedPanes.editor = false;
+      minimizedPanes.output = true;
+      applyPaneVisibilityAndSplits();
+      return;
+    }
+    minimizedPanes.output = !minimizedPanes.output;
+    applyPaneVisibilityAndSplits();
   }
-
-  minimizedPanes[pane] = false;
-  otherEditors.forEach((k) => {
-    minimizedPanes[k] = true;
-  });
-  minimizedPanes.output = true;
-  applyPaneVisibilityAndSplits();
 }
 
 function RestoreAllPanes() {
-  const available = getAvailableEditorKeys();
-  available.forEach((k) => {
-    minimizedPanes[k] = false;
-  });
+  minimizedPanes.editor = false;
   minimizedPanes.output = false;
   if (typeof IsRefrenceMinimized === "function" && IsRefrenceMinimized()) {
     if (typeof ShowRefrence === "function") ShowRefrence();
@@ -311,18 +316,14 @@ function RestoreAllPanes() {
 }
 
 function ToggleMinimizeAll() {
-  const available = getAvailableEditorKeys();
-  const anyPaneOpen =
-    available.some((k) => !minimizedPanes[k]) || !minimizedPanes.output;
+  const anyPaneOpen = !minimizedPanes.editor || !minimizedPanes.output;
   const refOpen =
     typeof refrence !== "undefined" &&
     refrence &&
     refrence.style.display !== "none";
 
   if (anyPaneOpen || refOpen) {
-    available.forEach((k) => {
-      minimizedPanes[k] = true;
-    });
+    minimizedPanes.editor = true;
     minimizedPanes.output = true;
     if (refOpen && typeof MinimizeRefrence === "function") {
       MinimizeRefrence();
@@ -339,8 +340,7 @@ function RenderMinimizedDock() {
   if (!dock) return;
 
   dock.innerHTML = "";
-  const available = getAvailableEditorKeys();
-  const minimizedList = [...available, "output"].filter(
+  const minimizedList = ["editor", "output"].filter(
     (key) => minimizedPanes[key],
   );
 
@@ -382,8 +382,7 @@ function RenderMinimizedDock() {
     dock.appendChild(restoreAllChip);
   }
 
-  const anyPaneOpen =
-    available.some((k) => !minimizedPanes[k]) || !minimizedPanes.output;
+  const anyPaneOpen = !minimizedPanes.editor || !minimizedPanes.output;
   if (minAllBtn) {
     if (minAllBtn.classList.contains("ide-menu-item")) {
       minAllBtn.innerHTML = anyPaneOpen
